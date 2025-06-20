@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import satori from 'satori'
 
 const defaultCode = `<div
@@ -73,32 +73,29 @@ function App() {
   const [svg, setSvg] = useState('')
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    generateSVG()
-  }, [code])
-
-  const generateSVG = async () => {
+  const generateSVG = useCallback(async () => {
     try {
       setError('')
-      
+
       // Create a function that returns the JSX
       const jsx = new Function('React', `return ${code}`)(React)
-      
+
       // Generate SVG with Satori
-      const generatedSvg = await satori(
-        jsx,
-        {
-          width: 600,
-          height: 400,
-          fonts: [],
-        }
-      )
-      
+      const generatedSvg = await satori(jsx, {
+        width: 600,
+        height: 400,
+        fonts: [],
+      })
+
       setSvg(generatedSvg)
     } catch (err) {
-      setError(err.message)
+      setError((err as Error).message)
     }
-  }
+  }, [code])
+
+  useEffect(() => {
+    void generateSVG()
+  }, [generateSVG])
 
   return (
     <div className="container">
@@ -106,11 +103,7 @@ function App() {
       <div className="code-editor">
         <div className="editor-pane">
           <h3 style={{ color: '#d4d4d4', marginTop: 0 }}>JSX Code</h3>
-          <textarea
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            spellCheck={false}
-          />
+          <textarea value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
         </div>
         <div className="preview-pane">
           {error ? (
