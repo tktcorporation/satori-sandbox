@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import satori from 'satori'
+import { initializeMermaid, renderMermaidToSvg, mermaidExamples } from './mermaidToSvg'
+import { convertMermaidToSatoriSvg, downloadSvg } from './mermaidSatoriConverter.tsx'
 
 // Sample templates
 const templates = {
@@ -204,7 +206,7 @@ const templates = {
   ),
 }
 
-type TemplateKey = keyof typeof templates | 'custom'
+type TemplateKey = keyof typeof templates | 'custom' | 'mermaid'
 
 function App() {
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateKey>('hello')
@@ -213,6 +215,9 @@ function App() {
   const [customText, setCustomText] = useState('Hello Satori!')
   const [bgColor, setBgColor] = useState('#f0f0f0')
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
+  const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
+  const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
+  const [useSatoriForMermaid, setUseSatoriForMermaid] = useState(false)
 
   // Load font on component mount
   useEffect(() => {
@@ -220,16 +225,36 @@ function App() {
       .then((res) => res.arrayBuffer())
       .then((buffer) => setFontData(buffer))
       .catch((err) => console.error('Failed to load font:', err))
+    
+    // Initialize Mermaid
+    initializeMermaid({ theme: 'default' })
   }, [])
 
   const generateSVG = useCallback(async () => {
-    if (!fontData) {
+    if (!fontData && selectedTemplate !== 'mermaid') {
       setError('Font is still loading...')
       return
     }
 
     try {
       setError('')
+
+      if (selectedTemplate === 'mermaid') {
+        // Generate Mermaid SVG
+        if (useSatoriForMermaid && fontData) {
+          const satoriMermaidSvg = await convertMermaidToSatoriSvg(mermaidCode, {
+            width: 800,
+            height: 600,
+            backgroundColor: '#ffffff',
+            fontData: fontData,
+          })
+          setSvg(satoriMermaidSvg)
+        } else {
+          const mermaidSvg = await renderMermaidToSvg(mermaidCode, `mermaid-${Date.now()}`)
+          setSvg(mermaidSvg)
+        }
+        return
+      }
 
       // Create custom JSX based on settings
       const customJsx = (
@@ -258,7 +283,7 @@ function App() {
         </div>
       )
 
-      const jsx = selectedTemplate === 'custom' ? customJsx : templates[selectedTemplate as Exclude<TemplateKey, 'custom'>]
+      const jsx = selectedTemplate === 'custom' ? customJsx : templates[selectedTemplate as Exclude<TemplateKey, 'custom' | 'mermaid'>]
 
       // Generate SVG with Satori
       const generatedSvg = await satori(jsx, {
@@ -278,13 +303,13 @@ function App() {
     } catch (err) {
       setError((err as Error).message)
     }
-  }, [selectedTemplate, customText, bgColor, fontData])
+  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, useSatoriForMermaid])
 
   useEffect(() => {
-    if (fontData) {
+    if (fontData || selectedTemplate === 'mermaid') {
       void generateSVG()
     }
-  }, [generateSVG, fontData])
+  }, [generateSVG, fontData, selectedTemplate])
 
   return (
     <div className="container">
@@ -309,6 +334,7 @@ function App() {
             <option value="card">Card Component</option>
             <option value="badge">Badges</option>
             <option value="custom">Custom</option>
+            <option value="mermaid">Mermaid Diagram</option>
           </select>
         </div>
         {selectedTemplate === 'custom' && (
@@ -349,6 +375,67 @@ function App() {
             </div>
           </>
         )}
+        {selectedTemplate === 'mermaid' && (
+          <>
+            <div style={{ marginBottom: 10 }}>
+              <label htmlFor="mermaidExample" style={{ marginRight: 10 }}>
+                Example:
+              </label>
+              <select
+                id="mermaidExample"
+                value={mermaidExample}
+                onChange={(e) => {
+                  const newExample = e.target.value as keyof typeof mermaidExamples
+                  setMermaidExample(newExample)
+                  setMermaidCode(mermaidExamples[newExample])
+                }}
+                style={{
+                  padding: '5px 10px',
+                  fontSize: 16,
+                  borderRadius: 4,
+                  border: '1px solid #ccc',
+                  marginRight: 10,
+                }}
+              >
+                <option value="flowchart">Flowchart</option>
+                <option value="sequence">Sequence Diagram</option>
+                <option value="gantt">Gantt Chart</option>
+                <option value="pie">Pie Chart</option>
+                <option value="classDiagram">Class Diagram</option>
+              </select>
+            </div>
+            <div style={{ marginBottom: 10 }}>
+              <label htmlFor="mermaidCode" style={{ display: 'block', marginBottom: 5 }}>
+                Mermaid Code:
+              </label>
+              <textarea
+                id="mermaidCode"
+                value={mermaidCode}
+                onChange={(e) => setMermaidCode(e.target.value)}
+                style={{
+                  width: '100%',
+                  minHeight: 200,
+                  padding: '10px',
+                  fontSize: 14,
+                  fontFamily: 'monospace',
+                  borderRadius: 4,
+                  border: '1px solid #ccc',
+                  backgroundColor: '#f5f5f5',
+                }}
+              />
+            </div>
+            <div style={{ marginBottom: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  type="checkbox"
+                  checked={useSatoriForMermaid}
+                  onChange={(e) => setUseSatoriForMermaid(e.target.checked)}
+                />
+                Use Satori enhancement (better Figma compatibility)
+              </label>
+            </div>
+          </>
+        )}
       </div>
       <div className="svg-preview">
         {error ? (
@@ -357,7 +444,28 @@ function App() {
             <pre>{error}</pre>
           </div>
         ) : (
-          <div dangerouslySetInnerHTML={{ __html: svg }} />
+          <>
+            <div dangerouslySetInnerHTML={{ __html: svg }} />
+            {svg && (
+              <div style={{ marginTop: 20, textAlign: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => downloadSvg(svg, `${selectedTemplate}-diagram.svg`)}
+                  style={{
+                    padding: '10px 20px',
+                    fontSize: 16,
+                    backgroundColor: '#4CAF50',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 4,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Download SVG
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
