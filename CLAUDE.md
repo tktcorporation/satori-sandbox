@@ -180,6 +180,27 @@ function extractPosition(element: Element): { x: number, y: number } {
 - ❌ Complex nested processing with Set<string> tracking (caused inconsistent behavior)
 - ❌ Spatial proximity algorithms for duplicate detection (position-dependent and fragile)
 
+**Type-Safe Implementation with Zod**:
+- **Problem**: Unsafe DOM manipulation with assumptions about element structure and attributes
+- **Solution**: Runtime validation using Zod schemas for all SVG attributes and DOM structures
+- **Key Schemas**:
+  - `OptionalNumericAttributeSchema`: Safe parsing of numeric attributes with fallback to 0
+  - `SvgPositionSchema`: Validates x/y coordinates
+  - `SvgDimensionSchema`: Validates width/height with sensible defaults
+  - `TransformSchema`: Parses both translate() and matrix() transforms safely
+  - `TextContentSchema`: Ensures non-empty text content
+- **Safe Helper Functions**:
+  - `safeGetNumericAttribute()`: Returns number with default value on parse failure
+  - `safeExtractPosition()`: Always returns valid {x, y} coordinates
+  - `safeExtractDimensions()`: Always returns valid {width, height} with defaults
+  - `safeExtractTransform()`: Safely parses transform attributes
+- **Benefits**:
+  - No more unchecked `getAttribute()` calls that could return null
+  - No more `parseFloat()` that could return NaN
+  - Graceful handling of missing or malformed attributes
+  - Clear error messages when validation fails
+  - Type-safe data flow throughout the conversion process
+
 **Current Implementation Status**:
 - ✅ Fully structured processing based on Mermaid's DOM hierarchy
 - ✅ Class-based element identification (`nodeLabel`, `edgeLabel`, `g.node`, `g.edgeLabel`)
@@ -187,6 +208,8 @@ function extractPosition(element: Element): { x: number, y: number } {
 - ✅ Automatic text wrapping with shape-size awareness
 - ✅ Robust handling of both HTML labels (foreignObject) and SVG labels (text elements)
 - ✅ Proper Z-order: shapes first, then text on top
+- ✅ Type-safe attribute parsing and validation with Zod
+- ✅ Graceful error handling for malformed SVG structures
 
 ### Dependencies Note
 

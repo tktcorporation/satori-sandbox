@@ -1,7 +1,127 @@
 // Ultimate Mermaid to Figma-compatible SVG converter
 // This focuses on maximum compatibility over elegance
 
+import { z } from 'zod'
 import { renderMermaidToSvg } from './mermaidToSvg'
+
+// Define schemas for SVG element attributes
+const NumericAttributeSchema = z.string().transform((val) => {
+  const num = parseFloat(val)
+  return isNaN(num) ? 0 : num
+})
+
+const OptionalNumericAttributeSchema = z
+  .string()
+  .nullable()
+  .transform((val) => {
+    if (!val) return 0
+    const num = parseFloat(val)
+    return isNaN(num) ? 0 : num
+  })
+
+const SvgPositionSchema = z.object({
+  x: OptionalNumericAttributeSchema,
+  y: OptionalNumericAttributeSchema,
+})
+
+const SvgDimensionSchema = z.object({
+  width: OptionalNumericAttributeSchema,
+  height: OptionalNumericAttributeSchema,
+})
+
+const TransformSchema = z
+  .string()
+  .nullable()
+  .transform((val) => {
+    if (!val) return { translateX: 0, translateY: 0 }
+    
+    const translateMatch = val.match(/translate\(([^,\)]+),?\s*([^,\)]+)?\)/)
+    if (translateMatch) {
+      return {
+        translateX: parseFloat(translateMatch[1] || '0') || 0,
+        translateY: parseFloat(translateMatch[2] || '0') || 0,
+      }
+    }
+    
+    const matrixMatch = val.match(/matrix\(([^)]+)\)/)
+    if (matrixMatch) {
+      const values = matrixMatch[1].split(/,|\s+/).map(v => parseFloat(v))
+      if (values.length >= 6) {
+        return {
+          translateX: values[4] || 0,
+          translateY: values[5] || 0,
+        }
+      }
+    }
+    
+    return { translateX: 0, translateY: 0 }
+  })
+
+// Schema for text content validation
+const TextContentSchema = z.string().transform((val) => val.trim()).refine((val) => val.length > 0)
+
+// Schema for node group structure
+const NodeGroupSchema = z.object({
+  element: z.instanceof(Element),
+  id: z.string().nullable(),
+  class: z.string().nullable(),
+})
+
+// Schema for foreignObject span content
+const ForeignObjectSpanSchema = z.object({
+  element: z.instanceof(Element),
+  content: TextContentSchema,
+  isNodeLabel: z.boolean(),
+  isEdgeLabel: z.boolean(),
+})
+
+// Safe attribute getter with validation
+function safeGetNumericAttribute(element: Element, attribute: string, defaultValue: number = 0): number {
+  try {
+    const value = element.getAttribute(attribute)
+    return OptionalNumericAttributeSchema.parse(value)
+  } catch {
+    console.warn(`Failed to parse ${attribute} attribute, using default: ${defaultValue}`)
+    return defaultValue
+  }
+}
+
+// Safe position extraction with validation
+function safeExtractPosition(element: Element): { x: number; y: number } {
+  try {
+    const directPos = SvgPositionSchema.parse({
+      x: element.getAttribute('x'),
+      y: element.getAttribute('y'),
+    })
+    return directPos
+  } catch {
+    return { x: 0, y: 0 }
+  }
+}
+
+// Safe dimension extraction with validation
+function safeExtractDimensions(element: Element): { width: number; height: number } {
+  try {
+    const dims = SvgDimensionSchema.parse({
+      width: element.getAttribute('width'),
+      height: element.getAttribute('height'),
+    })
+    return dims
+  } catch {
+    console.warn('Failed to extract dimensions, using defaults')
+    return { width: 100, height: 50 }
+  }
+}
+
+// Safe transform extraction with validation
+function safeExtractTransform(element: Element): { translateX: number; translateY: number } {
+  try {
+    const transform = element.getAttribute('transform')
+    return TransformSchema.parse(transform)
+  } catch {
+    return { translateX: 0, translateY: 0 }
+  }
+}
 
 export const convertMermaidToFigmaCompatibleSvg = async (
   mermaidCode: string
@@ -176,18 +296,27 @@ function processTextElementsStructured(svg: Element, newSvg: Element) {
 
 // Process node groups: look for foreignObject first, fallback to text elements
 function processNodeGroupStructured(nodeGroup: Element, target: Element) {
-  console.log(`  Processing node group with classes: ${nodeGroup.getAttribute('class')}`)
-  
-  // Priority 1: Look for foreignObject with nodeLabel class
-  const foreignObjects = nodeGroup.querySelectorAll('foreignObject')
-  let textCreated = false
-  
-  for (const fo of foreignObjects) {
-    const span = fo.querySelector('span.nodeLabel')
-    if (span) {
-      const content = span.textContent?.trim()
-      if (content) {
+  try {
+    const nodeInfo = NodeGroupSchema.parse({
+      element: nodeGroup,
+      id: nodeGroup.getAttribute('id'),
+      class: nodeGroup.getAttribute('class'),
+    })
+    
+    console.log(`  Processing node group with classes: ${nodeInfo.class || 'none'}`)
+    
+    // Priority 1: Look for foreignObject with nodeLabel class
+    const foreignObjects = nodeGroup.querySelectorAll('foreignObject')
+    let textCreated = false
+    
+    for (const fo of foreignObjects) {
+      const span = fo.querySelector('span.nodeLabel')
+      if (!span) continue
+      
+      try {
+        const content = TextContentSchema.parse(span.textContent || '')
         console.log(`    Found nodeLabel in foreignObject: "${content}"`)
+        
         const textElement = createTextFromForeignObject(fo as Element, content, '14', true)
         if (textElement) {
           target.appendChild(textElement)
@@ -197,50 +326,66 @@ function processNodeGroupStructured(nodeGroup: Element, target: Element) {
           console.log(`    ✅ Created node text from foreignObject: "${content}"`)
           break // Only process one foreignObject per node
         }
+      } catch (error) {
+        console.log(`    ⚠️ Skipping invalid foreignObject content`)
       }
     }
-  }
-  
-  // Priority 2: If no foreignObject found, look for text elements
-  if (!textCreated) {
-    const textElements = nodeGroup.querySelectorAll('text:not(.processed)')
-    for (const textEl of textElements) {
-      const content = textEl.textContent?.trim()
-      if (content) {
-        console.log(`    Found text element: "${content}"`)
-        const textElement = createTextFromSvgText(textEl as Element, content, true)
-        if (textElement) {
-          target.appendChild(textElement)
-          textEl.classList.add('processed')
-          console.log(`    ✅ Created node text from text element: "${content}"`)
-          break // Only process one text element per node
+    
+    // Priority 2: If no foreignObject found, look for text elements
+    if (!textCreated) {
+      const textElements = nodeGroup.querySelectorAll('text:not(.processed)')
+      for (const textEl of textElements) {
+        try {
+          const content = TextContentSchema.parse(textEl.textContent || '')
+          console.log(`    Found text element: "${content}"`)
+          
+          const textElement = createTextFromSvgText(textEl as Element, content, true)
+          if (textElement) {
+            target.appendChild(textElement)
+            textEl.classList.add('processed')
+            console.log(`    ✅ Created node text from text element: "${content}"`)
+            break // Only process one text element per node
+          }
+        } catch (error) {
+          console.log(`    ⚠️ Skipping invalid text element content`)
         }
       }
     }
+  } catch (error) {
+    console.warn('Failed to process node group:', error)
   }
 }
 
 // Process edge label groups: specifically look for the nested structure
 function processEdgeLabelGroupStructured(edgeLabelGroup: Element, target: Element) {
-  console.log(`  Processing edge label group with classes: ${edgeLabelGroup.getAttribute('class')}`)
-  
-  // Look for the nested g.label structure
-  const labelGroup = edgeLabelGroup.querySelector('g.label')
-  if (!labelGroup) {
-    console.log(`    No g.label found in edge label group`)
-    return
-  }
-  
-  // Priority 1: Look for foreignObject with edgeLabel class
-  const foreignObjects = labelGroup.querySelectorAll('foreignObject')
-  let textCreated = false
-  
-  for (const fo of foreignObjects) {
-    const span = fo.querySelector('span.edgeLabel')
-    if (span) {
-      const content = span.textContent?.trim()
-      if (content) {
+  try {
+    const edgeInfo = NodeGroupSchema.parse({
+      element: edgeLabelGroup,
+      id: edgeLabelGroup.getAttribute('id'),
+      class: edgeLabelGroup.getAttribute('class'),
+    })
+    
+    console.log(`  Processing edge label group with classes: ${edgeInfo.class || 'none'}`)
+    
+    // Look for the nested g.label structure
+    const labelGroup = edgeLabelGroup.querySelector('g.label')
+    if (!labelGroup) {
+      console.log(`    No g.label found in edge label group`)
+      return
+    }
+    
+    // Priority 1: Look for foreignObject with edgeLabel class
+    const foreignObjects = labelGroup.querySelectorAll('foreignObject')
+    let textCreated = false
+    
+    for (const fo of foreignObjects) {
+      const span = fo.querySelector('span.edgeLabel')
+      if (!span) continue
+      
+      try {
+        const content = TextContentSchema.parse(span.textContent || '')
         console.log(`    Found edgeLabel in foreignObject: "${content}"`)
+        
         const textElement = createTextFromForeignObject(fo as Element, content, '12', false)
         if (textElement) {
           target.appendChild(textElement)
@@ -249,71 +394,90 @@ function processEdgeLabelGroupStructured(edgeLabelGroup: Element, target: Elemen
           console.log(`    ✅ Created edge text from foreignObject: "${content}"`)
           break
         }
+      } catch (error) {
+        console.log(`    ⚠️ Skipping invalid edgeLabel content`)
       }
     }
-  }
-  
-  // Priority 2: If no foreignObject found, look for text elements
-  if (!textCreated) {
-    const textElements = labelGroup.querySelectorAll('text:not(.processed)')
-    for (const textEl of textElements) {
-      const content = textEl.textContent?.trim()
-      if (content) {
-        console.log(`    Found text element: "${content}"`)
-        const textElement = createTextFromSvgText(textEl as Element, content, false)
-        if (textElement) {
-          target.appendChild(textElement)
-          textEl.classList.add('processed')
-          console.log(`    ✅ Created edge text from text element: "${content}"`)
-          break
+    
+    // Priority 2: If no foreignObject found, look for text elements
+    if (!textCreated) {
+      const textElements = labelGroup.querySelectorAll('text:not(.processed)')
+      for (const textEl of textElements) {
+        try {
+          const content = TextContentSchema.parse(textEl.textContent || '')
+          console.log(`    Found text element: "${content}"`)
+          
+          const textElement = createTextFromSvgText(textEl as Element, content, false)
+          if (textElement) {
+            target.appendChild(textElement)
+            textEl.classList.add('processed')
+            console.log(`    ✅ Created edge text from text element: "${content}"`)
+            break
+          }
+        } catch (error) {
+          console.log(`    ⚠️ Skipping invalid text element content`)
         }
       }
     }
+  } catch (error) {
+    console.warn('Failed to process edge label group:', error)
   }
 }
 
 // Process orphaned text elements that don't belong to specific groups
 function processOrphanedTextStructured(textEl: Element, target: Element) {
-  const content = textEl.textContent?.trim()
-  if (!content) return
-  
-  console.log(`  Processing orphaned text: "${content}"`)
-  const textElement = createTextFromSvgText(textEl, content, true) // Assume node text for orphans
-  if (textElement) {
-    target.appendChild(textElement)
-    textEl.classList.add('processed')
-    console.log(`    ✅ Created orphaned text: "${content}"`)
+  try {
+    const content = TextContentSchema.parse(textEl.textContent || '')
+    console.log(`  Processing orphaned text: "${content}"`)
+    
+    const textElement = createTextFromSvgText(textEl, content, true) // Assume node text for orphans
+    if (textElement) {
+      target.appendChild(textElement)
+      textEl.classList.add('processed')
+      console.log(`    ✅ Created orphaned text: "${content}"`)
+    }
+  } catch (error) {
+    console.log(`  ⚠️ Skipping invalid orphaned text`)
   }
 }
 
-// Helper to create text from foreignObject
+// Helper to create text from foreignObject with validation
 function createTextFromForeignObject(fo: Element, content: string, fontSize: string, isNode: boolean): SVGTextElement | null {
-  const x = parseFloat(fo.getAttribute('x') || '0')
-  const y = parseFloat(fo.getAttribute('y') || '0')
-  const width = parseFloat(fo.getAttribute('width') || '100')
-  const height = parseFloat(fo.getAttribute('height') || '20')
-  
-  // Get transforms from parents
-  const pos = extractPosition(fo)
-  const centerX = pos.x + x + width / 2
-  const centerY = pos.y + y + height / 2
-  
-  const maxWidth = isNode ? Math.max(80, width * 0.8) : 100
-  return createWrappedText(content, centerX, centerY, fontSize, maxWidth)
+  try {
+    const pos = safeExtractPosition(fo)
+    const dims = safeExtractDimensions(fo)
+    
+    // Get transforms from parents
+    const accumulatedPos = extractPosition(fo)
+    const centerX = accumulatedPos.x + pos.x + dims.width / 2
+    const centerY = accumulatedPos.y + pos.y + dims.height / 2
+    
+    const maxWidth = isNode ? Math.max(80, dims.width * 0.8) : 100
+    return createWrappedText(content, centerX, centerY, fontSize, maxWidth)
+  } catch (error) {
+    console.warn('Failed to create text from foreignObject:', error)
+    return null
+  }
 }
 
-// Helper to create text from existing SVG text element
+// Helper to create text from existing SVG text element with validation
 function createTextFromSvgText(textEl: Element, content: string, isNode: boolean): SVGTextElement | null {
-  const pos = extractPosition(textEl)
-  const fontSize = textEl.getAttribute('font-size') || (isNode ? '14' : '12')
-  const maxWidth = isNode ? 120 : 100
-  
-  return createWrappedText(content, pos.x, pos.y, fontSize.replace('px', ''), maxWidth)
+  try {
+    const pos = extractPosition(textEl)
+    const fontSizeAttr = textEl.getAttribute('font-size')
+    const fontSize = fontSizeAttr ? fontSizeAttr.replace('px', '') : (isNode ? '14' : '12')
+    const maxWidth = isNode ? 120 : 100
+    
+    return createWrappedText(content, pos.x, pos.y, fontSize, maxWidth)
+  } catch (error) {
+    console.warn('Failed to create text from SVG text element:', error)
+    return null
+  }
 }
 
 
 
-// Helper function to extract accurate position from Mermaid elements
+// Helper function to extract accurate position from Mermaid elements with validation
 function extractPosition(element: Element): { x: number, y: number } {
   let x = 0, y = 0
   
@@ -322,44 +486,21 @@ function extractPosition(element: Element): { x: number, y: number } {
   // Method 1: Accumulate transforms from all parent elements first
   let currentElement: Element | null = element
   while (currentElement && currentElement.tagName !== 'svg') {
-    const transform = currentElement.getAttribute('transform')
-    if (transform) {
-      console.log('  Transform on', currentElement.tagName, ':', transform)
-      
-      // Parse translate
-      const translateMatch = transform.match(/translate\(([^,\)]+),?\s*([^,\)]+)?\)/)
-      if (translateMatch) {
-        const tx = parseFloat(translateMatch[1] || '0')
-        const ty = parseFloat(translateMatch[2] || '0')
-        x += tx
-        y += ty
-        console.log('    Added translate:', tx, ty, '→ Total:', x, y)
-      }
-      
-      // Parse matrix if present
-      const matrixMatch = transform.match(/matrix\(([^)]+)\)/)
-      if (matrixMatch) {
-        const values = matrixMatch[1].split(/,|\s+/).map(v => parseFloat(v))
-        if (values.length >= 6) {
-          // matrix(a, b, c, d, e, f) where e,f are translation
-          x += values[4]
-          y += values[5]
-          console.log('    Added matrix translate:', values[4], values[5], '→ Total:', x, y)
-        }
-      }
+    const transform = safeExtractTransform(currentElement)
+    if (transform.translateX !== 0 || transform.translateY !== 0) {
+      x += transform.translateX
+      y += transform.translateY
+      console.log('  Added transform:', transform.translateX, transform.translateY, '→ Total:', x, y)
     }
     currentElement = currentElement.parentElement
   }
   
   // Method 2: Add element's own x/y attributes AFTER parent transforms
-  const elementX = element.getAttribute('x')
-  const elementY = element.getAttribute('y')
-  if (elementX !== null && elementY !== null) {
-    const elX = parseFloat(elementX)
-    const elY = parseFloat(elementY)
-    x += elX
-    y += elY
-    console.log('  Added element x/y:', elX, elY, '→ Total:', x, y)
+  const elementPos = safeExtractPosition(element)
+  if (elementPos.x !== 0 || elementPos.y !== 0) {
+    x += elementPos.x
+    y += elementPos.y
+    console.log('  Added element position:', elementPos.x, elementPos.y, '→ Total:', x, y)
   }
   
   console.log('  Final position:', x, y)
