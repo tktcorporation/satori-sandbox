@@ -65,6 +65,46 @@ export const debugMermaidSvg = (svgString: string): void => {
     })
   })
   
+  // Check edge labels
+  console.log('\nEdge Labels:')
+  svg.querySelectorAll('.edgeLabel').forEach((edgeLabel, i) => {
+    console.log(`Edge Label ${i}:`)
+    console.log('- Classes:', edgeLabel.getAttribute('class'))
+    console.log('- Transform:', edgeLabel.getAttribute('transform'))
+    
+    const label = edgeLabel.querySelector('.label')
+    if (label) {
+      console.log('- Label transform:', label.getAttribute('transform'))
+      
+      const foreignObject = label.querySelector('foreignObject')
+      if (foreignObject) {
+        console.log('- ForeignObject:', {
+          x: foreignObject.getAttribute('x'),
+          y: foreignObject.getAttribute('y'),
+          width: foreignObject.getAttribute('width'),
+          height: foreignObject.getAttribute('height'),
+          transform: foreignObject.getAttribute('transform')
+        })
+        
+        const span = foreignObject.querySelector('span')
+        if (span) {
+          console.log('- Span content:', span.textContent)
+          console.log('- Span class:', span.getAttribute('class'))
+        }
+      }
+      
+      const text = label.querySelector('text')
+      if (text) {
+        console.log('- Text element:', {
+          x: text.getAttribute('x'),
+          y: text.getAttribute('y'),
+          content: text.textContent,
+          transform: text.getAttribute('transform')
+        })
+      }
+    }
+  })
+  
   // Check computed styles
   console.log('\nFirst Text Element Computed Style (if available):')
   const firstText = svg.querySelector('text')

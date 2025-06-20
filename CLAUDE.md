@@ -160,6 +160,7 @@ function extractPosition(element: Element): { x: number, y: number } {
   - `createText()` function uses `htmlLabels` config to choose between foreignObject (HTML) vs SVG text
   - Node labels: `span.nodeLabel` inside foreignObject or text elements in `g.node` groups
   - Edge labels: `span.edgeLabel` inside foreignObject within `g.edgeLabel > g.label` hierarchy
+  - **Critical**: `g.label` has `transform: translate(-width/2, -height/2)` for centering (line 70 in edges.js)
   - Class-based identification prevents guesswork about element relationships
 - **Implementation**:
   - `processTextElementsStructured()`: Main orchestrator with 3-phase processing
@@ -168,11 +169,17 @@ function extractPosition(element: Element): { x: number, y: number } {
   - Phase 3: Handle orphaned text elements not belonging to specific groups
   - `createTextFromForeignObject()`: Extracts text from HTML labels with proper positioning
   - `createTextFromSvgText()`: Processes existing SVG text elements
+- **Edge Label Position Fix**:
+  - **Issue**: Edge labels appearing at top-left instead of center
+  - **Root Cause**: Not accounting for Mermaid's centering transform on `g.label`
+  - **Solution**: For edge labels, use `g.edgeLabel` transform + foreignObject position directly
+  - **Key**: Don't accumulate transforms through `g.label` as it has a centering offset
 - **Benefits**:
   - Eliminates duplicate text issues by understanding Mermaid's generation logic
   - Stable, predictable processing based on DOM structure rather than spatial relationships
   - Respects Mermaid's design patterns for different text types (node vs edge labels)
   - Each group processes exactly one text element, preventing multiplicity
+  - Accurate positioning for both node and edge labels
 
 **Legacy Approaches (Replaced)**:
 - ❌ Position-based duplicate detection (unreliable, distance calculations error-prone)

@@ -447,10 +447,44 @@ function createTextFromForeignObject(fo: Element, content: string, fontSize: str
     const pos = safeExtractPosition(fo)
     const dims = safeExtractDimensions(fo)
     
-    // Get transforms from parents
-    const accumulatedPos = extractPosition(fo)
-    const centerX = accumulatedPos.x + pos.x + dims.width / 2
-    const centerY = accumulatedPos.y + pos.y + dims.height / 2
+    let centerX: number
+    let centerY: number
+    
+    if (!isNode) {
+      // Edge labels have a specific structure:
+      // g.edgeLabel (positioned by layout engine) > g.label (transform: translate(-width/2, -height/2)) > foreignObject
+      
+      // Get the g.edgeLabel position (this is where the label should be centered)
+      const labelGroup = fo.closest('g.label') as Element | null
+      const edgeLabelGroup = labelGroup?.closest('g.edgeLabel') as Element | null
+      
+      if (edgeLabelGroup && labelGroup) {
+        // Get the edgeLabel group's transform (this is the final position)
+        const edgeLabelTransform = safeExtractTransform(edgeLabelGroup)
+        
+        // The foreignObject position is relative to g.label, which has a centering transform
+        // So we just need the edgeLabel position + foreignObject center
+        centerX = edgeLabelTransform.translateX + pos.x + dims.width / 2
+        centerY = edgeLabelTransform.translateY + pos.y + dims.height / 2
+        
+        console.log(`    Edge label calculation:`)
+        console.log(`      - edgeLabel transform: (${edgeLabelTransform.translateX}, ${edgeLabelTransform.translateY})`)
+        console.log(`      - foreignObject pos: (${pos.x}, ${pos.y})`)
+        console.log(`      - foreignObject dims: (${dims.width}, ${dims.height})`)
+        console.log(`      - Final center: (${centerX}, ${centerY})`)
+      } else {
+        // Fallback to accumulated position
+        const accumulatedPos = extractPosition(fo)
+        centerX = accumulatedPos.x + pos.x + dims.width / 2
+        centerY = accumulatedPos.y + pos.y + dims.height / 2
+        console.log(`    Edge label fallback position: (${centerX}, ${centerY})`)
+      }
+    } else {
+      // For nodes, use the standard accumulated position
+      const accumulatedPos = extractPosition(fo)
+      centerX = accumulatedPos.x + pos.x + dims.width / 2
+      centerY = accumulatedPos.y + pos.y + dims.height / 2
+    }
     
     const maxWidth = isNode ? Math.max(80, dims.width * 0.8) : 100
     return createWrappedText(content, centerX, centerY, fontSize, maxWidth)
@@ -463,12 +497,46 @@ function createTextFromForeignObject(fo: Element, content: string, fontSize: str
 // Helper to create text from existing SVG text element with validation
 function createTextFromSvgText(textEl: Element, content: string, isNode: boolean): SVGTextElement | null {
   try {
-    const pos = extractPosition(textEl)
+    let x: number
+    let y: number
+    
+    if (!isNode) {
+      // For edge labels, check if we're in the standard edge label structure
+      const labelGroup = textEl.closest('g.label') as Element | null
+      const edgeLabelGroup = labelGroup?.closest('g.edgeLabel') as Element | null
+      
+      if (edgeLabelGroup) {
+        // Get the edgeLabel group's transform (this is the final position)
+        const edgeLabelTransform = safeExtractTransform(edgeLabelGroup)
+        const textPos = safeExtractPosition(textEl)
+        
+        // The text position is relative to g.label, which has a centering transform
+        // So we just need the edgeLabel position + text position
+        x = edgeLabelTransform.translateX + textPos.x
+        y = edgeLabelTransform.translateY + textPos.y
+        
+        console.log(`    Edge text label calculation:`)
+        console.log(`      - edgeLabel transform: (${edgeLabelTransform.translateX}, ${edgeLabelTransform.translateY})`)
+        console.log(`      - text pos: (${textPos.x}, ${textPos.y})`)
+        console.log(`      - Final position: (${x}, ${y})`)
+      } else {
+        // Fallback to accumulated position
+        const pos = extractPosition(textEl)
+        x = pos.x
+        y = pos.y
+      }
+    } else {
+      // For nodes, use the standard accumulated position
+      const pos = extractPosition(textEl)
+      x = pos.x
+      y = pos.y
+    }
+    
     const fontSizeAttr = textEl.getAttribute('font-size')
     const fontSize = fontSizeAttr ? fontSizeAttr.replace('px', '') : (isNode ? '14' : '12')
     const maxWidth = isNode ? 120 : 100
     
-    return createWrappedText(content, pos.x, pos.y, fontSize, maxWidth)
+    return createWrappedText(content, x, y, fontSize, maxWidth)
   } catch (error) {
     console.warn('Failed to create text from SVG text element:', error)
     return null
