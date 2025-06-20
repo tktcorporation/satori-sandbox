@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import satori from 'satori'
 import { initializeMermaid, renderMermaidToSvg, mermaidExamples } from './mermaidToSvg'
 import { convertMermaidToSatoriSvg, downloadSvg } from './mermaidSatoriConverter.tsx'
+import { convertMermaidToDirectSvg, enhancedCleanupSvgForFigma } from './mermaidDirectSvg'
 
 // Sample templates
 const templates = {
@@ -217,7 +218,6 @@ function App() {
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
   const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
   const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
-  const [useSatoriForMermaid, setUseSatoriForMermaid] = useState(false)
 
   // Load font on component mount
   useEffect(() => {
@@ -240,19 +240,14 @@ function App() {
       setError('')
 
       if (selectedTemplate === 'mermaid') {
-        // Generate Mermaid SVG
-        if (useSatoriForMermaid && fontData) {
-          const satoriMermaidSvg = await convertMermaidToSatoriSvg(mermaidCode, {
-            width: 800,
-            height: 600,
-            backgroundColor: '#ffffff',
-            fontData: fontData,
-          })
-          setSvg(satoriMermaidSvg)
-        } else {
-          const mermaidSvg = await renderMermaidToSvg(mermaidCode, `mermaid-${Date.now()}`)
-          setSvg(mermaidSvg)
-        }
+        // Generate Mermaid SVG with better compatibility
+        const directSvg = await convertMermaidToDirectSvg(mermaidCode, {
+          width: 800,
+          height: 600,
+          backgroundColor: '#ffffff',
+        })
+        const cleanedSvg = enhancedCleanupSvgForFigma(directSvg)
+        setSvg(cleanedSvg)
         return
       }
 
@@ -303,7 +298,7 @@ function App() {
     } catch (err) {
       setError((err as Error).message)
     }
-  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, useSatoriForMermaid])
+  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode])
 
   useEffect(() => {
     if (fontData || selectedTemplate === 'mermaid') {
@@ -423,16 +418,6 @@ function App() {
                   backgroundColor: '#f5f5f5',
                 }}
               />
-            </div>
-            <div style={{ marginBottom: 10 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <input
-                  type="checkbox"
-                  checked={useSatoriForMermaid}
-                  onChange={(e) => setUseSatoriForMermaid(e.target.checked)}
-                />
-                Use Satori enhancement (better Figma compatibility)
-              </label>
             </div>
           </>
         )}
