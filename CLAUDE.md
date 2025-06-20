@@ -206,6 +206,18 @@ function extractPosition(element: Element): { x: number, y: number } {
   - Clear error messages when validation fails
   - Type-safe data flow throughout the conversion process
 
+**Edge Label TD Layout Fix**:
+- **Problem**: In TD (top-down) layouts, Mermaid's dagre assigns the same X coordinate to multiple edge labels
+- **Root Cause**: Dagre positions edge labels at the midpoint of vertical edges, resulting in same X value
+- **Solution**: Automatic edge label adjustment using `EdgeLabelLayoutAdjuster`
+- **Features**:
+  - Detects TD layout by analyzing edge paths (vertical vs horizontal)
+  - Groups edge labels with similar X coordinates (within 5px threshold)
+  - Applies staggered horizontal positioning to prevent overlaps
+  - Even indices shift left, odd indices shift right from center
+  - Configurable via `autoAdjustEdgeLabels` option (default: true)
+- **Implementation**: Processes after text extraction, before rendering final SVG
+
 **Current Implementation Status**:
 - ✅ Fully structured processing based on Mermaid's DOM hierarchy
 - ✅ Class-based element identification (`nodeLabel`, `edgeLabel`, `g.node`, `g.edgeLabel`)
@@ -216,6 +228,7 @@ function extractPosition(element: Element): { x: number, y: number } {
 - ✅ Type-safe attribute parsing and validation with Zod
 - ✅ Graceful error handling for malformed SVG structures
 - ✅ Alternative Satori-based text positioning for improved accuracy
+- ✅ Automatic edge label adjustment for TD layouts to prevent overlapping
 
 **Satori Integration for Text Positioning (Placeholder)**:
 - **Problem**: Edge labels still appearing slightly above correct position despite structural fixes

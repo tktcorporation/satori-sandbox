@@ -71,11 +71,11 @@ export function analyzeEdgeConnections(
       
       edgeConnections.set(edge, { fromNode, toNode })
       
-      if (logger) {
+      if (logger && fromNode && toNode) {
         logger.debug('Edge connection analysis', {
           edgeId: edge.getAttribute('id'),
-          fromNodeId: fromNode?.getAttribute('id'),
-          toNodeId: toNode?.getAttribute('id'),
+          fromNodeId: fromNode.getAttribute('id'),
+          toNodeId: toNode.getAttribute('id'),
           startPoint: { x: startX, y: startY },
           endPoint: { x: endX, y: endY }
         })
@@ -134,7 +134,7 @@ export function calculateSubgraphAwareEdgeLabelPosition(
   // Try to find which edge this label belongs to
   // Edge labels are usually right after their corresponding edge in DOM order
   const allElements = Array.from(svg.querySelectorAll('g'))
-  const labelIndex = allElements.indexOf(edgeLabel)
+  const labelIndex = allElements.indexOf(edgeLabel as Element)
   
   // Look for the edge pattern just before this label
   let correspondingEdge: Element | null = null

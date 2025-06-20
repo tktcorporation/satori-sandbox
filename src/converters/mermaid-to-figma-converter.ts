@@ -9,6 +9,7 @@ import {
 } from '../types/svg.types'
 import { MermaidElementProcessor } from './mermaid-element-processor'
 import { TextProcessor } from './text-processor'
+import { EdgeLabelLayoutAdjuster } from '../utils/edge-label-layout-adjuster'
 
 /**
  * Main converter class for Mermaid to Figma-compatible SVG
@@ -101,6 +102,16 @@ export class MermaidToFigmaConverter {
               isNodeLabel: info.isNodeLabel
             })
           })
+        }
+        
+        // Detect if using TD layout and adjust edge labels if needed
+        if (this.options.autoAdjustEdgeLabels) {
+          const isTDLayout = EdgeLabelLayoutAdjuster.detectTDLayout(svg)
+          if (isTDLayout) {
+            this.logger.info('Detected TD layout, adjusting edge label positions...')
+            const adjuster = new EdgeLabelLayoutAdjuster(this.logger)
+            textInfoList = adjuster.adjustEdgeLabelPositions(textInfoList)
+          }
         }
       } catch (error) {
         return {

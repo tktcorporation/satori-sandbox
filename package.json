@@ -17,8 +17,11 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.0.0",
+    "@vitest/ui": "^3.2.4",
+    "happy-dom": "^18.0.1",
     "typescript": "^5.8.3",
-    "vite": "^5.0.0"
+    "vite": "^5.0.0",
+    "vitest": "^3.2.4"
   },
   "dependencies": {
     "mermaid": "^11.7.0",

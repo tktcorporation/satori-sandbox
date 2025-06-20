@@ -87,6 +87,9 @@ export const ConversionOptionsSchema = z.object({
   removeMarkers: z.boolean().default(true),
   removeForeignObjects: z.boolean().default(true),
   
+  // Layout adjustment options
+  autoAdjustEdgeLabels: z.boolean().default(true),
+  
   // Debug options
   debug: z.boolean().default(false),
   preserveOriginalIds: z.boolean().default(false),

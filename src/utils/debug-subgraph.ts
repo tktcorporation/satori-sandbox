@@ -142,7 +142,7 @@ export async function analyzeSubgraphStructure() {
         // Check which edge this label belongs to
         // In Mermaid, edge labels are siblings to edges, not children
         const allGs = Array.from(svgEl.querySelectorAll('g'))
-        const edgeLabelIndex = allGs.indexOf(edgeLabel)
+        const edgeLabelIndex = allGs.indexOf(edgeLabel as Element)
         console.log('  Position in all g elements:', edgeLabelIndex)
       }
     })

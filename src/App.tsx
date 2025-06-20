@@ -3,7 +3,7 @@ import satori from 'satori'
 import { initializeMermaid, renderMermaidToSvg, mermaidExamples } from './mermaidToSvg'
 import { downloadSvg } from './mermaidSatoriConverter.tsx'
 import { debugMermaidSvg } from './debugMermaid'
-import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
+// import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
 import { analyzeSubgraphStructure } from './utils/debug-subgraph'
 import { debugSvgStructure } from './utils/debug-svg-structure'
 
