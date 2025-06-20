@@ -2,7 +2,6 @@
 import React from 'react'
 import satori from 'satori'
 import { renderMermaidToSvg } from './mermaidToSvg'
-import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
 
 interface MermaidElement {
   type: 'rect' | 'path' | 'circle' | 'text' | 'group'
@@ -290,36 +289,205 @@ export async function convertMermaidToSatoriElements(
   })
 }
 
-// Enhanced version that preserves more SVG features
+// Enhanced version that uses Satori for text positioning
 export async function convertMermaidWithSvgFallback(
   mermaidCode: string,
-  _fontData?: ArrayBuffer
+  fontData?: ArrayBuffer
 ): Promise<string> {
-  // IMPORTANT: This is currently a placeholder that uses the Figma-compatible SVG
-  // 
-  // A true Satori hybrid approach faces several challenges:
-  // 1. Satori cannot render SVG paths (needed for edges/arrows)
-  // 2. Satori doesn't support dangerouslySetInnerHTML (can't embed SVG)
-  // 3. Rendering shapes as divs loses important SVG features
-  // 
-  // The Figma mode already provides good text positioning, so we'll use it
-  // until a better hybrid approach can be developed.
+  // Step 1: Generate Mermaid SVG
+  const mermaidSvg = await renderMermaidToSvg(mermaidCode, `mermaid-${Date.now()}`)
   
-  console.log('Hybrid (Satori) mode: Currently using Figma SVG as placeholder')
-  
-  const figmaSvg = await convertMermaidToFigmaCompatibleSvg(mermaidCode)
-  
-  // Add a comment to the SVG to indicate it's using Figma mode
+  // Step 2: Parse SVG to extract dimensions and text
   const parser = new DOMParser()
-  const doc = parser.parseFromString(figmaSvg, 'image/svg+xml')
+  const doc = parser.parseFromString(mermaidSvg, 'image/svg+xml')
   const svg = doc.querySelector('svg')
   
-  if (svg) {
-    const comment = doc.createComment(' Generated with Hybrid (Satori) mode - Currently using Figma compatibility mode ')
-    svg.insertBefore(comment, svg.firstChild)
-    const serializer = new XMLSerializer()
-    return serializer.serializeToString(svg)
+  if (!svg) {
+    throw new Error('Invalid SVG')
   }
   
-  return figmaSvg
+  const width = parseFloat(svg.getAttribute('width') || '800')
+  const height = parseFloat(svg.getAttribute('height') || '600')
+  
+  // Step 3: Extract text elements
+  const textElements: Array<{content: string, x: number, y: number, fontSize: number}> = []
+  
+  // Extract from nodes
+  svg.querySelectorAll('g.node').forEach(node => {
+    const fo = node.querySelector('foreignObject')
+    if (fo) {
+      const label = fo.querySelector('.nodeLabel')
+      if (label?.textContent) {
+        let x = 0, y = 0
+        let el: Element | null = node
+        while (el && el !== svg) {
+          const transform = el.getAttribute('transform')
+          if (transform) {
+            const match = transform.match(/translate\(([^,]+),([^)]+)\)/)
+            if (match) {
+              x += parseFloat(match[1])
+              y += parseFloat(match[2])
+            }
+          }
+          el = el.parentElement
+        }
+        
+        const foX = parseFloat(fo.getAttribute('x') || '0')
+        const foY = parseFloat(fo.getAttribute('y') || '0')
+        const foWidth = parseFloat(fo.getAttribute('width') || '100')
+        const foHeight = parseFloat(fo.getAttribute('height') || '50')
+        
+        // Note: foreignObject's x/y are often negative offsets for centering
+        // So we should just use the node's center position
+        textElements.push({
+          content: label.textContent.trim(),
+          x: x,  // Use node center directly
+          y: y,  // Use node center directly
+          fontSize: 14
+        })
+      }
+    }
+  })
+  
+  // Extract from edge labels
+  svg.querySelectorAll('g.edgeLabel').forEach(edgeLabel => {
+    const fo = edgeLabel.querySelector('foreignObject')
+    if (fo) {
+      const label = fo.querySelector('.edgeLabel')
+      if (label?.textContent) {
+        const transform = edgeLabel.getAttribute('transform')
+        let x = 0, y = 0
+        if (transform) {
+          const match = transform.match(/translate\(([^,]+),([^)]+)\)/)
+          if (match) {
+            x = parseFloat(match[1])
+            y = parseFloat(match[2])
+          }
+        }
+        
+        // For edge labels, the position is already centered
+        textElements.push({
+          content: label.textContent.trim(),
+          x: x,  // Use edge label center directly
+          y: y,  // Use edge label center directly
+          fontSize: 12
+        })
+      }
+    }
+  })
+  
+  // Step 4: Remove text from original SVG
+  const svgClone = svg.cloneNode(true) as SVGElement
+  svgClone.querySelectorAll('foreignObject, text').forEach(el => el.remove())
+  const cleanSvg = new XMLSerializer().serializeToString(svgClone)
+  
+  // Step 5: Try using dangerouslySetInnerHTML with Satori
+  const jsx = (
+    <div style={{
+      width,
+      height,
+      position: 'relative',
+      display: 'flex'
+    }}>
+      {/* Background SVG with dangerouslySetInnerHTML */}
+      <div 
+        style={{
+          position: 'absolute',
+          width: '100%',
+          height: '100%',
+          display: 'flex'
+        }}
+        dangerouslySetInnerHTML={{ __html: cleanSvg }}
+      />
+      
+      {/* Text overlay */}
+      {textElements.map((text, i) => (
+        <div
+          key={i}
+          style={{
+            position: 'absolute',
+            left: text.x,
+            top: text.y,
+            transform: 'translate(-50%, -50%)',
+            fontSize: text.fontSize,
+            fontFamily: 'Arial, sans-serif',
+            color: '#000000',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10
+          }}
+        >
+          {text.content}
+        </div>
+      ))}
+    </div>
+  )
+  
+  const fonts = fontData ? [{
+    name: 'Arial',
+    data: fontData,
+    weight: 400 as const,
+    style: 'normal' as const,
+  }] : []
+  
+  try {
+    // Try to render with Satori
+    return await satori(jsx, {
+      width,
+      height,
+      fonts,
+    })
+  } catch (error) {
+    console.error('Satori failed with dangerouslySetInnerHTML:', error)
+    
+    // Fall back to the manual merge approach
+    const textJsx = (
+      <div style={{
+        width,
+        height,
+        position: 'relative',
+        display: 'flex'
+      }}>
+        {textElements.map((text, i) => (
+          <div
+            key={i}
+            style={{
+              position: 'absolute',
+              left: text.x,
+              top: text.y,
+              transform: 'translate(-50%, -50%)',
+              fontSize: text.fontSize,
+              fontFamily: 'Arial, sans-serif',
+              color: '#000000',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            {text.content}
+          </div>
+        ))}
+      </div>
+    )
+    
+    const textSvg = await satori(textJsx, {
+      width,
+      height,
+      fonts,
+    })
+    
+    // Merge SVGs manually
+    const textDoc = parser.parseFromString(textSvg, 'image/svg+xml')
+    const textSvgEl = textDoc.querySelector('svg')
+    
+    if (textSvgEl) {
+      const textContent = Array.from(textSvgEl.children)
+      textContent.forEach(child => {
+        svgClone.appendChild(child.cloneNode(true))
+      })
+    }
+    
+    return new XMLSerializer().serializeToString(svgClone)
+  }
 }

@@ -30,16 +30,14 @@ Mermaid Code → Mermaid.js → Raw SVG → Processing Mode → Compatible SVG
 **Key Modules**:
 - `mermaidToSvg.ts` - Mermaid initialization with optimized settings (theme, htmlLabels: false)
 - `mermaidToFigmaSvg.ts` - **Recommended mode**: Complete SVG reconstruction element-by-element
-- `mermaidDirectSvg.ts` - Enhanced mode with foreignObject conversion and scaling
-- `simpleMermaidFix.ts` - CSS-based fixes with !important rules
+- `mermaidToSatoriElements.tsx` - Placeholder for Satori-based text positioning (currently uses Figma mode)
 - `debugMermaid.ts` - SVG structure analysis utilities
 
 ### Processing Modes
 
-1. **Figma Mode**: Rebuilds SVG from scratch, removes incompatible elements (`foreignObject`, `marker`)
-2. **Enhanced Mode**: Converts problematic elements, applies scaling and cleanup
-3. **Simple Mode**: CSS-based text visibility fixes
-4. **Raw Mode**: Debugging - shows original Mermaid output
+1. **Figma Mode (推奨)**: Rebuilds SVG from scratch, removes incompatible elements (`foreignObject`, `marker`)
+2. **Hybrid (Satori) Mode**: Currently a placeholder - uses Figma mode internally
+3. **Raw Mode (Debug)**: Debugging - shows original Mermaid output
 
 ### Critical Compatibility Issues Addressed
 

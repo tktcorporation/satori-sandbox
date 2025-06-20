@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import satori from 'satori'
 import { initializeMermaid, renderMermaidToSvg, mermaidExamples } from './mermaidToSvg'
 import { downloadSvg } from './mermaidSatoriConverter.tsx'
-import { convertMermaidToDirectSvg, enhancedCleanupSvgForFigma } from './mermaidDirectSvg'
-import { simpleMermaidTextFix } from './simpleMermaidFix'
 import { debugMermaidSvg } from './debugMermaid'
 import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
 import { convertMermaidWithSvgFallback } from './mermaidToSatoriElements'
@@ -222,7 +220,7 @@ function App() {
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
   const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
   const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
-  const [mermaidMode, setMermaidMode] = useState<'enhanced' | 'simple' | 'raw' | 'figma' | 'hybrid'>('figma')
+  const [mermaidMode, setMermaidMode] = useState<'figma' | 'hybrid' | 'raw'>('figma')
 
   // Load font on component mount
   useEffect(() => {
@@ -257,25 +255,6 @@ function App() {
             setSvg(mermaidSvg)
             break
           
-          case 'simple':
-            // Use simple text fix
-            const simplySvg = simpleMermaidTextFix(mermaidSvg)
-            console.log('=== AFTER SIMPLE FIX ===')
-            debugMermaidSvg(simplySvg)
-            setSvg(simplySvg)
-            break
-          
-          case 'enhanced':
-            // Generate Mermaid SVG with full enhancement
-            const directSvg = await convertMermaidToDirectSvg(mermaidCode, {
-              width: 800,
-              height: 600,
-              backgroundColor: '#ffffff',
-            })
-            const cleanedSvg = enhancedCleanupSvgForFigma(directSvg)
-            setSvg(cleanedSvg)
-            break
-            
           case 'figma':
             // Ultimate Figma compatibility mode
             console.log('=== FIGMA MODE PROCESSING ===')
@@ -489,26 +468,6 @@ function App() {
                     onChange={(e) => setMermaidMode(e.target.value as any)}
                   />
                   Hybrid (Satori) *
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <input
-                    type="radio"
-                    name="mermaidMode"
-                    value="enhanced"
-                    checked={mermaidMode === 'enhanced'}
-                    onChange={(e) => setMermaidMode(e.target.value as any)}
-                  />
-                  Enhanced
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <input
-                    type="radio"
-                    name="mermaidMode"
-                    value="simple"
-                    checked={mermaidMode === 'simple'}
-                    onChange={(e) => setMermaidMode(e.target.value as any)}
-                  />
-                  Simple
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                   <input
