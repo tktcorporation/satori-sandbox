@@ -12,14 +12,35 @@ export interface MermaidConfig {
 
 export const initializeMermaid = (config?: MermaidConfig) => {
   mermaid.initialize({
-    theme: config?.theme || 'default',
-    themeVariables: config?.themeVariables || {},
+    theme: config?.theme || 'neutral',
+    themeVariables: config?.themeVariables || {
+      primaryTextColor: '#000000',
+      primaryColor: '#ECECFF',
+      primaryBorderColor: '#000000',
+      lineColor: '#000000',
+      textColor: '#000000',
+      mainBkg: '#ECECFF',
+      secondBkg: '#ffffde',
+      tertiaryColor: '#fff',
+      fontSize: '16px',
+      fontFamily: 'Arial, sans-serif',
+      nodeTextColor: '#000000',
+      defaultLinkColor: '#000000',
+      titleColor: '#000000',
+      edgeLabelBackground: '#ffffff',
+      clusterBkg: '#ffffde',
+      clusterBorder: '#000000',
+      personBorder: '#000000',
+      personBkg: '#ECECFF',
+    },
     startOnLoad: config?.startOnLoad ?? false,
     flowchart: {
-      htmlLabels: config?.flowchart?.htmlLabels ?? true,
+      htmlLabels: false, // Use SVG labels for better compatibility
       curve: (config?.flowchart?.curve || 'basis') as any,
+      useMaxWidth: false,
     },
     securityLevel: 'loose',
+    fontFamily: 'Arial, sans-serif',
   })
 }
 

@@ -218,6 +218,7 @@ function App() {
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
   const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
   const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
+  const [useDirectMermaid, setUseDirectMermaid] = useState(false)
 
   // Load font on component mount
   useEffect(() => {
@@ -226,8 +227,14 @@ function App() {
       .then((buffer) => setFontData(buffer))
       .catch((err) => console.error('Failed to load font:', err))
     
-    // Initialize Mermaid
-    initializeMermaid({ theme: 'default' })
+    // Initialize Mermaid with better text visibility
+    initializeMermaid({ 
+      theme: 'default',
+      themeVariables: {
+        primaryTextColor: '#000000',
+        fontSize: '16px',
+      }
+    })
   }, [])
 
   const generateSVG = useCallback(async () => {
@@ -240,14 +247,20 @@ function App() {
       setError('')
 
       if (selectedTemplate === 'mermaid') {
-        // Generate Mermaid SVG with better compatibility
-        const directSvg = await convertMermaidToDirectSvg(mermaidCode, {
-          width: 800,
-          height: 600,
-          backgroundColor: '#ffffff',
-        })
-        const cleanedSvg = enhancedCleanupSvgForFigma(directSvg)
-        setSvg(cleanedSvg)
+        if (useDirectMermaid) {
+          // Use raw Mermaid output
+          const mermaidSvg = await renderMermaidToSvg(mermaidCode, `mermaid-${Date.now()}`)
+          setSvg(mermaidSvg)
+        } else {
+          // Generate Mermaid SVG with better compatibility
+          const directSvg = await convertMermaidToDirectSvg(mermaidCode, {
+            width: 800,
+            height: 600,
+            backgroundColor: '#ffffff',
+          })
+          const cleanedSvg = enhancedCleanupSvgForFigma(directSvg)
+          setSvg(cleanedSvg)
+        }
         return
       }
 
@@ -298,7 +311,7 @@ function App() {
     } catch (err) {
       setError((err as Error).message)
     }
-  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode])
+  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, useDirectMermaid])
 
   useEffect(() => {
     if (fontData || selectedTemplate === 'mermaid') {
@@ -418,6 +431,16 @@ function App() {
                   backgroundColor: '#f5f5f5',
                 }}
               />
+            </div>
+            <div style={{ marginBottom: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  type="checkbox"
+                  checked={useDirectMermaid}
+                  onChange={(e) => setUseDirectMermaid(e.target.checked)}
+                />
+                Use raw Mermaid output (for debugging)
+              </label>
             </div>
           </>
         )}
