@@ -57,10 +57,10 @@ export function parseTransformString(transform: string): SvgTransform {
   const result = SvgTransformSchema.parse({})
   
   // Parse translate
-  const translateMatch = transform.match(/translate\(([^,]+),([^)]+)\)/)
+  const translateMatch = transform.match(/translate\(([^,)]+)(?:,([^)]+))?\)/)
   if (translateMatch) {
     result.translateX = parseFloat(translateMatch[1]) || 0
-    result.translateY = parseFloat(translateMatch[2]) || 0
+    result.translateY = parseFloat(translateMatch[2] || '0') || 0
   }
   
   // Parse matrix (simplified - just extract translation)
@@ -112,6 +112,15 @@ export function getAccumulatedPosition(
   let y = 0
   let current: Element | null = element
   const transforms: string[] = []
+  
+  // Check if we're inside an edge label structure
+  const edgeLabelGroup = element.closest('g.edgeLabel')
+  if (edgeLabelGroup && stopAt && edgeLabelGroup === stopAt) {
+    // For edge labels, when stopAt is the edgeLabel group,
+    // we only want the element's own position
+    const elementPos = safeExtractPosition(element)
+    return SvgPositionSchema.parse({ x: elementPos.x, y: elementPos.y })
+  }
   
   while (current && current !== stopAt && current.parentElement) {
     const transform = safeExtractTransform(current)

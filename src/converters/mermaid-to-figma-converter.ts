@@ -1,15 +1,16 @@
 import { renderMermaidToSvg } from '../mermaidToSvg'
 import {
-  ConversionOptions,
-  ConversionResult,
+  type ConversionOptions,
+  type ConversionResult,
   ConversionOptionsSchema,
-  Logger,
+  type Logger,
   defaultLogger,
   silentLogger,
 } from '../types/svg.types'
 import { MermaidElementProcessor } from './mermaid-element-processor'
 import { TextProcessor } from './text-processor'
 import { EdgeLabelLayoutAdjuster } from '../utils/edge-label-layout-adjuster'
+import { type TextElementInfo } from '../types/svg.types'
 
 /**
  * Main converter class for Mermaid to Figma-compatible SVG
@@ -87,7 +88,7 @@ export class MermaidToFigmaConverter {
       const processor = new MermaidElementProcessor(this.options, this.logger)
       
       // Extract text information
-      let textInfoList
+      let textInfoList: TextElementInfo[]
       try {
         textInfoList = processor.processAllTextElements(svg)
         

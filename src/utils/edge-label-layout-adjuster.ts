@@ -123,7 +123,7 @@ export class EdgeLabelLayoutAdjuster {
    * by checking if most edges are vertical
    */
   static detectTDLayout(svg: SVGElement): boolean {
-    const paths = svg.querySelectorAll('g.edgePath path, path[class*="edge"]')
+    const paths = svg.querySelectorAll('g.edgePath path, path[class*="edge"], path.edge')
     let verticalCount = 0
     let horizontalCount = 0
     
@@ -131,22 +131,63 @@ export class EdgeLabelLayoutAdjuster {
       const d = path.getAttribute('d')
       if (!d) return
       
-      // Simple heuristic: check if path has more vertical movement than horizontal
+      // Parse path commands to determine edge direction
       const commands = d.match(/[MLCQSTmlcqst][^MLCQSTmlcqst]*/g) || []
-      let dx = 0
-      let dy = 0
+      let currentX = 0
+      let currentY = 0
+      let firstX = 0
+      let firstY = 0
+      let isFirst = true
       
       for (const cmd of commands) {
-        const parts = cmd.match(/-?\d+\.?\d*/g) || []
-        if (parts.length >= 2) {
-          dx += Math.abs(parseFloat(parts[parts.length - 2]) || 0)
-          dy += Math.abs(parseFloat(parts[parts.length - 1]) || 0)
+        const type = cmd[0]
+        const coords = cmd.slice(1).trim().match(/-?\d+\.?\d*/g) || []
+        
+        if (type.toUpperCase() === 'M' && coords.length >= 2) {
+          // Move command
+          currentX = parseFloat(coords[0]) || 0
+          currentY = parseFloat(coords[1]) || 0
+          if (isFirst) {
+            firstX = currentX
+            firstY = currentY
+            isFirst = false
+          }
+        } else if (type.toUpperCase() === 'L' && coords.length >= 2) {
+          // Line command
+          const x = parseFloat(coords[0]) || 0
+          const y = parseFloat(coords[1]) || 0
+          
+          if (type === 'L') {
+            // Absolute line
+            currentX = x
+            currentY = y
+          } else {
+            // Relative line
+            currentX += x
+            currentY += y
+          }
+        } else if (type.toUpperCase() === 'C' && coords.length >= 6) {
+          // Cubic bezier - use end point
+          const x = parseFloat(coords[4]) || 0
+          const y = parseFloat(coords[5]) || 0
+          
+          if (type === 'C') {
+            currentX = x
+            currentY = y
+          } else {
+            currentX += x
+            currentY += y
+          }
         }
       }
       
-      if (dy > dx * 1.5) {
+      // Calculate total movement from start to end
+      const totalDx = Math.abs(currentX - firstX)
+      const totalDy = Math.abs(currentY - firstY)
+      
+      if (totalDy > totalDx * 1.5) {
         verticalCount++
-      } else if (dx > dy * 1.5) {
+      } else if (totalDx > totalDy * 1.5) {
         horizontalCount++
       }
     })

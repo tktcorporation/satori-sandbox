@@ -480,7 +480,7 @@ function App() {
                     name="mermaidMode"
                     value="figma"
                     checked={mermaidMode === 'figma'}
-                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                    onChange={(e) => setMermaidMode(e.target.value as 'figma' | 'raw')}
                   />
                   Figma Compatible
                 </label>
@@ -490,7 +490,7 @@ function App() {
                     name="mermaidMode"
                     value="raw"
                     checked={mermaidMode === 'raw'}
-                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                    onChange={(e) => setMermaidMode(e.target.value as 'figma' | 'raw')}
                   />
                   Raw (Debug)
                 </label>
