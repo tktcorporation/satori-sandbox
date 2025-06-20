@@ -38,44 +38,24 @@ export const convertMermaidToFigmaCompatibleSvg = async (
   bgRect.setAttribute('fill', '#ffffff')
   newSvg.appendChild(bgRect)
   
-  // Use position-aware duplicate tracking to allow same text in different locations
-  const processedTexts = new Map<string, {x: number, y: number, count: number}>()
-  
   console.log('=== FIGMA CONVERSION START ===')
   
-  // First, process all visual elements (shapes, paths, etc.) but skip text elements
+  // First, process all visual elements (shapes, paths, etc.) but NO text processing here
   console.log('=== PROCESSING VISUAL ELEMENTS ===')
-  processElement(svg, newSvg, processedTexts)
+  processElement(svg, newSvg)
   
-  // Then, process all node groups to extract and add text on top
-  console.log('=== PROCESSING NODE GROUPS ===')
-  const nodeGroups = svg.querySelectorAll('g.node, g[class*="node"], g[id*="node"]')
-  console.log(`Found ${nodeGroups.length} node groups`)
-  nodeGroups.forEach((nodeGroup, index) => {
-    console.log(`--- Processing node group ${index + 1}/${nodeGroups.length} ---`)
-    createTextFromNodeGroup(nodeGroup as Element, newSvg, processedTexts)
-  })
-  
-  // Finally, process edge labels separately to avoid duplication
-  console.log('=== PROCESSING EDGE LABELS ===')
-  const edgeGroups = svg.querySelectorAll('g.edgeLabel, g[class*="edgeLabel"], g[id*="edgeLabel"]')
-  console.log(`Found ${edgeGroups.length} edge label groups`)
-  edgeGroups.forEach((edgeGroup, index) => {
-    console.log(`--- Processing edge group ${index + 1}/${edgeGroups.length} ---`)
-    createTextFromEdgeGroup(edgeGroup as Element, newSvg, processedTexts)
-  })
+  // Then, use structured approach based on Mermaid's class hierarchy
+  console.log('=== PROCESSING TEXT WITH STRUCTURED APPROACH ===')
+  processTextElementsStructured(svg, newSvg)
   
   console.log('=== FIGMA CONVERSION COMPLETE ===')
-  console.log(`Final text summary:`, Array.from(processedTexts.entries()).map(([text, data]) => 
-    `"${text}" at (${data.x}, ${data.y}) count: ${data.count}`
-  ))
   
   // Serialize
   const serializer = new XMLSerializer()
   return serializer.serializeToString(newSvg)
 }
 
-function processElement(source: Element, target: Element, processedTexts: Map<string, {x: number, y: number, count: number}>) {
+function processElement(source: Element, target: Element) {
   // Skip certain elements
   const skipTags = ['defs', 'style', 'script', 'marker']
   
@@ -85,53 +65,9 @@ function processElement(source: Element, target: Element, processedTexts: Map<st
     const element = node as Element
     const tagName = element.tagName.toLowerCase()
     
-    // Handle foreignObject specially - extract text content
-    if (tagName === 'foreignObject') {
-      console.log('Processing foreignObject:', element)
-      
-      // Skip foreignObjects that are inside edge label groups (they'll be handled separately)
-      let parentElement = element.parentElement
-      while (parentElement) {
-        const parentClass = parentElement.getAttribute('class') || ''
-        const parentId = parentElement.getAttribute('id') || ''
-        if (parentClass.includes('edgeLabel') || parentId.includes('edgeLabel')) {
-          console.log('Skipping foreignObject in edge label group')
-          return
-        }
-        parentElement = parentElement.parentElement
-        if (parentElement?.tagName === 'svg') break
-      }
-      
-      const allText = element.textContent?.trim()
-      if (allText) {
-        console.log('Found text in foreignObject:', allText)
-        
-        // Use foreignObject position
-        const x = parseFloat(element.getAttribute('x') || '0')
-        const y = parseFloat(element.getAttribute('y') || '0')
-        const width = parseFloat(element.getAttribute('width') || '100')
-        const height = parseFloat(element.getAttribute('height') || '50')
-        
-        // Center the text in the foreignObject area
-        const centerX = x + width / 2
-        const centerY = y + height / 2
-        
-        if (!isTextDuplicate(allText, centerX, centerY, processedTexts)) {
-          const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
-          text.setAttribute('x', centerX.toString())
-          text.setAttribute('y', centerY.toString())
-          text.setAttribute('text-anchor', 'middle')
-          text.setAttribute('dominant-baseline', 'middle')
-          text.setAttribute('fill', '#000000')
-          text.setAttribute('font-family', 'Arial, sans-serif')
-          text.setAttribute('font-size', '14')
-          text.textContent = allText
-          
-          target.appendChild(text)
-          addProcessedText(allText, centerX, centerY, processedTexts)
-          console.log(`✅ Created text from foreignObject: "${allText}" at (${centerX}, ${centerY})`)
-        }
-      }
+    // Skip ALL text-related elements here - they'll be handled by structured processing
+    if (tagName === 'foreignObject' || tagName === 'text') {
+      console.log(`Skipping ${tagName} element - will be handled by structured processing`)
       return
     }
     
@@ -143,7 +79,7 @@ function processElement(source: Element, target: Element, processedTexts: Map<st
             const childTag = (child as Element).tagName.toLowerCase()
             // Skip markers and other problematic defs content
             if (!['marker', 'pattern'].includes(childTag)) {
-              processElement(child as Element, target, processedTexts)
+              processElement(child as Element, target)
             }
           }
         })
@@ -157,7 +93,7 @@ function processElement(source: Element, target: Element, processedTexts: Map<st
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
         copyAttributes(element, g, ['transform', 'id', 'class'])
         target.appendChild(g)
-        processElement(element, g, processedTexts)
+        processElement(element, g)
         break
         
       case 'rect':
@@ -171,8 +107,7 @@ function processElement(source: Element, target: Element, processedTexts: Map<st
         break
         
       case 'text':
-        const text = createText(element, processedTexts)
-        if (text) target.appendChild(text)
+        // Skip text elements - handled by structured processing
         break
         
       case 'circle':
@@ -197,55 +132,186 @@ function processElement(source: Element, target: Element, processedTexts: Map<st
         
       default:
         // Recursively process unknown elements
-        processElement(element, target, processedTexts)
+        processElement(element, target)
     }
   })
 }
 
-// Helper function to normalize text content for duplicate detection (less aggressive)
-function normalizeTextContent(text: string): string {
-  return text
-    .replace(/<br\s*\/?>/gi, ' ') // Replace <br> with space
-    .replace(/<[^>]+>/g, ' ') // Remove other HTML tags
-    .replace(/\s+/g, ' ') // Normalize whitespace only
-    .trim()
-    // Keep original case and special characters for better distinction
+// Structured text processing based on Mermaid's class hierarchy
+function processTextElementsStructured(svg: Element, newSvg: Element) {
+  console.log('Starting structured text processing...')
+  
+  // Strategy 1: Process node labels (from g.node groups)
+  console.log('=== Processing Node Labels ===')
+  const nodeGroups = svg.querySelectorAll('g.node, g[class*="node"]')
+  console.log(`Found ${nodeGroups.length} node groups`)
+  
+  nodeGroups.forEach((nodeGroup, index) => {
+    console.log(`Processing node group ${index + 1}: ${nodeGroup.getAttribute('id') || nodeGroup.getAttribute('class')}`)
+    processNodeGroupStructured(nodeGroup as Element, newSvg)
+  })
+  
+  // Strategy 2: Process edge labels (from g.edgeLabel groups)  
+  console.log('=== Processing Edge Labels ===')
+  const edgeLabelGroups = svg.querySelectorAll('g.edgeLabel, g[class*="edgeLabel"]')
+  console.log(`Found ${edgeLabelGroups.length} edge label groups`)
+  
+  edgeLabelGroups.forEach((edgeLabelGroup, index) => {
+    console.log(`Processing edge label group ${index + 1}: ${edgeLabelGroup.getAttribute('id') || edgeLabelGroup.getAttribute('class')}`)
+    processEdgeLabelGroupStructured(edgeLabelGroup as Element, newSvg)
+  })
+  
+  // Strategy 3: Process any remaining orphaned text elements
+  console.log('=== Processing Remaining Text Elements ===')
+  const orphanedTexts = svg.querySelectorAll('text:not(.processed)')
+  console.log(`Found ${orphanedTexts.length} orphaned text elements`)
+  
+  orphanedTexts.forEach((textEl, index) => {
+    console.log(`Processing orphaned text ${index + 1}`)
+    processOrphanedTextStructured(textEl as Element, newSvg)
+  })
+  
+  console.log('Structured text processing complete!')
 }
 
-// Helper function to check if text should be considered a duplicate
-function isTextDuplicate(content: string, x: number, y: number, processedTexts: Map<string, {x: number, y: number, count: number}>): boolean {
-  const normalized = normalizeTextContent(content)
-  if (!processedTexts.has(normalized)) {
-    return false
+// Process node groups: look for foreignObject first, fallback to text elements
+function processNodeGroupStructured(nodeGroup: Element, target: Element) {
+  console.log(`  Processing node group with classes: ${nodeGroup.getAttribute('class')}`)
+  
+  // Priority 1: Look for foreignObject with nodeLabel class
+  const foreignObjects = nodeGroup.querySelectorAll('foreignObject')
+  let textCreated = false
+  
+  for (const fo of foreignObjects) {
+    const span = fo.querySelector('span.nodeLabel')
+    if (span) {
+      const content = span.textContent?.trim()
+      if (content) {
+        console.log(`    Found nodeLabel in foreignObject: "${content}"`)
+        const textElement = createTextFromForeignObject(fo as Element, content, '14', true)
+        if (textElement) {
+          target.appendChild(textElement)
+          textCreated = true
+          // Mark original as processed to avoid duplication
+          fo.classList.add('processed')
+          console.log(`    ✅ Created node text from foreignObject: "${content}"`)
+          break // Only process one foreignObject per node
+        }
+      }
+    }
   }
   
-  const existing = processedTexts.get(normalized)!
-  const distance = Math.sqrt(Math.pow(x - existing.x, 2) + Math.pow(y - existing.y, 2))
-  const MIN_DISTANCE = 30 // Minimum distance to consider as different positions
-  
-  // If too close to existing position, consider it a duplicate
-  if (distance < MIN_DISTANCE) {
-    console.log(`  🔄 Duplicate detected: "${content}" too close (${distance.toFixed(1)}px) to existing at (${existing.x}, ${existing.y})`)
-    return true
+  // Priority 2: If no foreignObject found, look for text elements
+  if (!textCreated) {
+    const textElements = nodeGroup.querySelectorAll('text:not(.processed)')
+    for (const textEl of textElements) {
+      const content = textEl.textContent?.trim()
+      if (content) {
+        console.log(`    Found text element: "${content}"`)
+        const textElement = createTextFromSvgText(textEl as Element, content, true)
+        if (textElement) {
+          target.appendChild(textElement)
+          textEl.classList.add('processed')
+          console.log(`    ✅ Created node text from text element: "${content}"`)
+          break // Only process one text element per node
+        }
+      }
+    }
   }
-  
-  console.log(`  ✅ Same text at different position: "${content}" distance: ${distance.toFixed(1)}px`)
-  return false
 }
 
-// Helper function to add text to processed tracking
-function addProcessedText(content: string, x: number, y: number, processedTexts: Map<string, {x: number, y: number, count: number}>): void {
-  const normalized = normalizeTextContent(content)
+// Process edge label groups: specifically look for the nested structure
+function processEdgeLabelGroupStructured(edgeLabelGroup: Element, target: Element) {
+  console.log(`  Processing edge label group with classes: ${edgeLabelGroup.getAttribute('class')}`)
   
-  if (processedTexts.has(normalized)) {
-    const existing = processedTexts.get(normalized)!
-    existing.count++
-    console.log(`  📊 Updated count for "${content}": ${existing.count}`)
-  } else {
-    processedTexts.set(normalized, { x, y, count: 1 })
-    console.log(`  📝 Added new text: "${content}" at (${x}, ${y})`)
+  // Look for the nested g.label structure
+  const labelGroup = edgeLabelGroup.querySelector('g.label')
+  if (!labelGroup) {
+    console.log(`    No g.label found in edge label group`)
+    return
+  }
+  
+  // Priority 1: Look for foreignObject with edgeLabel class
+  const foreignObjects = labelGroup.querySelectorAll('foreignObject')
+  let textCreated = false
+  
+  for (const fo of foreignObjects) {
+    const span = fo.querySelector('span.edgeLabel')
+    if (span) {
+      const content = span.textContent?.trim()
+      if (content) {
+        console.log(`    Found edgeLabel in foreignObject: "${content}"`)
+        const textElement = createTextFromForeignObject(fo as Element, content, '12', false)
+        if (textElement) {
+          target.appendChild(textElement)
+          textCreated = true
+          fo.classList.add('processed')
+          console.log(`    ✅ Created edge text from foreignObject: "${content}"`)
+          break
+        }
+      }
+    }
+  }
+  
+  // Priority 2: If no foreignObject found, look for text elements
+  if (!textCreated) {
+    const textElements = labelGroup.querySelectorAll('text:not(.processed)')
+    for (const textEl of textElements) {
+      const content = textEl.textContent?.trim()
+      if (content) {
+        console.log(`    Found text element: "${content}"`)
+        const textElement = createTextFromSvgText(textEl as Element, content, false)
+        if (textElement) {
+          target.appendChild(textElement)
+          textEl.classList.add('processed')
+          console.log(`    ✅ Created edge text from text element: "${content}"`)
+          break
+        }
+      }
+    }
   }
 }
+
+// Process orphaned text elements that don't belong to specific groups
+function processOrphanedTextStructured(textEl: Element, target: Element) {
+  const content = textEl.textContent?.trim()
+  if (!content) return
+  
+  console.log(`  Processing orphaned text: "${content}"`)
+  const textElement = createTextFromSvgText(textEl, content, true) // Assume node text for orphans
+  if (textElement) {
+    target.appendChild(textElement)
+    textEl.classList.add('processed')
+    console.log(`    ✅ Created orphaned text: "${content}"`)
+  }
+}
+
+// Helper to create text from foreignObject
+function createTextFromForeignObject(fo: Element, content: string, fontSize: string, isNode: boolean): SVGTextElement | null {
+  const x = parseFloat(fo.getAttribute('x') || '0')
+  const y = parseFloat(fo.getAttribute('y') || '0')
+  const width = parseFloat(fo.getAttribute('width') || '100')
+  const height = parseFloat(fo.getAttribute('height') || '20')
+  
+  // Get transforms from parents
+  const pos = extractPosition(fo)
+  const centerX = pos.x + x + width / 2
+  const centerY = pos.y + y + height / 2
+  
+  const maxWidth = isNode ? Math.max(80, width * 0.8) : 100
+  return createWrappedText(content, centerX, centerY, fontSize, maxWidth)
+}
+
+// Helper to create text from existing SVG text element
+function createTextFromSvgText(textEl: Element, content: string, isNode: boolean): SVGTextElement | null {
+  const pos = extractPosition(textEl)
+  const fontSize = textEl.getAttribute('font-size') || (isNode ? '14' : '12')
+  const maxWidth = isNode ? 120 : 100
+  
+  return createWrappedText(content, pos.x, pos.y, fontSize.replace('px', ''), maxWidth)
+}
+
+
 
 // Helper function to extract accurate position from Mermaid elements
 function extractPosition(element: Element): { x: number, y: number } {
@@ -300,203 +366,6 @@ function extractPosition(element: Element): { x: number, y: number } {
   return { x, y }
 }
 
-// Helper function to get node center position from rect
-function getNodeCenterFromRect(nodeGroup: Element): { x: number, y: number, width: number, height: number } | null {
-  const rect = nodeGroup.querySelector('rect.basic, rect.label-container, rect')
-  if (!rect) return null
-  
-  const rectX = parseFloat(rect.getAttribute('x') || '0')
-  const rectY = parseFloat(rect.getAttribute('y') || '0')
-  const rectWidth = parseFloat(rect.getAttribute('width') || '100')
-  const rectHeight = parseFloat(rect.getAttribute('height') || '50')
-  
-  // Get transform from rect's parents (but not the rect's own x/y since we handle that separately)
-  let x = 0, y = 0
-  let currentElement: Element | null = rect.parentElement
-  while (currentElement && currentElement.tagName !== 'svg') {
-    const transform = currentElement.getAttribute('transform')
-    if (transform) {
-      const translateMatch = transform.match(/translate\(([^,\)]+),?\s*([^,\)]+)?\)/)
-      if (translateMatch) {
-        x += parseFloat(translateMatch[1] || '0')
-        y += parseFloat(translateMatch[2] || '0')
-      }
-    }
-    currentElement = currentElement.parentElement
-  }
-  
-  // Calculate center: parent transforms + rect position + rect center offset
-  return {
-    x: x + rectX + rectWidth / 2,
-    y: y + rectY + rectHeight / 2,
-    width: rectWidth,
-    height: rectHeight
-  }
-}
-
-// Helper function to create text elements from node groups
-function createTextFromNodeGroup(nodeGroup: Element, target: Element, processedTexts: Map<string, {x: number, y: number, count: number}>) {
-  console.log('Processing node group:', nodeGroup.getAttribute('id') || nodeGroup.getAttribute('class'))
-  
-  const validTexts: Array<{content: string, x: number, y: number, fontSize?: string}> = []
-  
-  // Strategy 1: Use existing text elements with their exact positions
-  const textElements = nodeGroup.querySelectorAll('text')
-  textElements.forEach(textEl => {
-    const content = textEl.textContent?.trim()
-    if (content) {
-      const pos = extractPosition(textEl)
-      
-      if (!isTextDuplicate(content, pos.x, pos.y, processedTexts)) {
-        // Get font size from original element
-        const fontSize = textEl.getAttribute('font-size') || 
-                       textEl.style.fontSize || 
-                       '14'
-        
-        validTexts.push({ 
-          content, 
-          x: pos.x, 
-          y: pos.y, 
-          fontSize: fontSize.replace('px', '')
-        })
-        addProcessedText(content, pos.x, pos.y, processedTexts)
-        console.log(`Strategy 1 - Text element: "${content}" at (${pos.x}, ${pos.y}) size: ${fontSize}`)
-      }
-    }
-  })
-  
-  // Strategy 2: If no text elements found, extract text and center it in the node's rect
-  if (validTexts.length === 0) {
-    const nodeCenter = getNodeCenterFromRect(nodeGroup)
-    if (nodeCenter) {
-      // Get text content from foreignObject or general text content
-      let textContent = ''
-      
-      // First try foreignObject
-      const foreignObject = nodeGroup.querySelector('foreignObject')
-      if (foreignObject) {
-        textContent = foreignObject.textContent?.trim() || ''
-      }
-      
-      // If no foreignObject, try direct text content but filter out common noise
-      if (!textContent) {
-        textContent = nodeGroup.textContent?.trim() || ''
-        // Remove common SVG noise like coordinates, transforms etc
-        textContent = textContent.replace(/[\d\.\-,\s]+$/, '').trim()
-      }
-      
-      if (textContent && !isTextDuplicate(textContent, nodeCenter.x, nodeCenter.y, processedTexts)) {
-        validTexts.push({
-          content: textContent,
-          x: nodeCenter.x,
-          y: nodeCenter.y,
-          fontSize: '14'
-        })
-        addProcessedText(textContent, nodeCenter.x, nodeCenter.y, processedTexts)
-        console.log(`Strategy 2 - Centered text: "${textContent}" at (${nodeCenter.x}, ${nodeCenter.y})`)
-      }
-    }
-  }
-  
-  // Create text elements with automatic text wrapping
-  validTexts.forEach(({content, x, y, fontSize}) => {
-    // Try to get shape width for better text wrapping
-    const nodeCenter = getNodeCenterFromRect(nodeGroup)
-    const maxWidth = nodeCenter ? Math.max(80, nodeCenter.width * 0.8) : 120 // Use 80% of shape width
-    
-    const text = createWrappedText(content, x, y, fontSize || '14', maxWidth)
-    target.appendChild(text)
-    console.log(`✅ Created text: "${content}" at (${x.toFixed(1)}, ${y.toFixed(1)}) size: ${fontSize || '14'} maxWidth: ${maxWidth}`)
-  })
-}
-
-// Helper function to create text elements from edge label groups
-function createTextFromEdgeGroup(edgeGroup: Element, target: Element, processedTexts: Map<string, {x: number, y: number, count: number}>) {
-  console.log('Processing edge group:', edgeGroup.getAttribute('id') || edgeGroup.getAttribute('class'))
-  
-  const validTexts: Array<{content: string, x: number, y: number, fontSize?: string}> = []
-  
-  // Strategy 1: Extract from foreignObject (Mermaid's preferred method for HTML labels)
-  const foreignObjects = edgeGroup.querySelectorAll('foreignObject')
-  foreignObjects.forEach(fo => {
-    const content = fo.textContent?.trim()
-    if (content) {
-      const pos = extractPosition(fo)
-      
-      // For edge labels, use the center of the foreignObject
-      const width = parseFloat(fo.getAttribute('width') || '100')
-      const height = parseFloat(fo.getAttribute('height') || '20')
-      const centerX = pos.x + width / 2
-      const centerY = pos.y + height / 2
-      
-      if (!isTextDuplicate(content, centerX, centerY, processedTexts)) {
-        validTexts.push({
-          content,
-          x: centerX,
-          y: centerY,
-          fontSize: '12' // Edge labels are typically smaller
-        })
-        addProcessedText(content, centerX, centerY, processedTexts)
-        console.log(`Edge Strategy 1 - ForeignObject: "${content}" at (${centerX}, ${centerY})`)
-      }
-    }
-  })
-  
-  // Strategy 2: Extract from existing text elements (fallback)
-  if (validTexts.length === 0) {
-    const textElements = edgeGroup.querySelectorAll('text')
-    textElements.forEach(textEl => {
-      const content = textEl.textContent?.trim()
-      if (content) {
-        const pos = extractPosition(textEl)
-        
-        if (!isTextDuplicate(content, pos.x, pos.y, processedTexts)) {
-          const fontSize = textEl.getAttribute('font-size') || 
-                          textEl.style.fontSize || 
-                          '12'
-          
-          validTexts.push({
-            content,
-            x: pos.x,
-            y: pos.y,
-            fontSize: fontSize.replace('px', '')
-          })
-          addProcessedText(content, pos.x, pos.y, processedTexts)
-          console.log(`Edge Strategy 2 - Text element: "${content}" at (${pos.x}, ${pos.y})`)
-        }
-      }
-    })
-  }
-  
-  // Strategy 3: If no specific elements found, extract from group's general content
-  if (validTexts.length === 0) {
-    const content = edgeGroup.textContent?.trim()
-    if (content) {
-      // Try to find any rect or positioned element for positioning
-      const positionedElement = edgeGroup.querySelector('foreignObject, text, rect') || edgeGroup
-      const pos = extractPosition(positionedElement)
-      
-      if (!isTextDuplicate(content, pos.x, pos.y, processedTexts)) {
-        validTexts.push({
-          content,
-          x: pos.x,
-          y: pos.y,
-          fontSize: '12'
-        })
-        addProcessedText(content, pos.x, pos.y, processedTexts)
-        console.log(`Edge Strategy 3 - General content: "${content}" at (${pos.x}, ${pos.y})`)
-      }
-    }
-  }
-  
-  // Create text elements (smaller max width for edge labels)
-  validTexts.forEach(({content, x, y, fontSize}) => {
-    const maxWidth = 100 // Smaller width for edge labels
-    const text = createWrappedText(content, x, y, fontSize || '12', maxWidth)
-    target.appendChild(text)
-    console.log(`✅ Created edge text: "${content}" at (${x.toFixed(1)}, ${y.toFixed(1)}) size: ${fontSize || '12'}`)
-  })
-}
 
 // Helper function to create text with automatic wrapping
 function createWrappedText(content: string, x: number, y: number, fontSize: string, maxWidth: number = 120): SVGTextElement {
@@ -665,109 +534,6 @@ function createPath(element: Element): SVGPathElement | null {
   return path
 }
 
-function createText(element: Element, processedTexts: Map<string, {x: number, y: number, count: number}>): SVGTextElement | null {
-  console.log('Processing text element:', element, 'Content:', element.textContent, 'Children:', element.children.length)
-  
-  const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
-  
-  // Get position with fallbacks
-  let x = element.getAttribute('x') || '0'
-  let y = element.getAttribute('y') || '0'
-  
-  // If x/y are missing, try to get from parent group or calculate from bbox
-  if (x === '0' && y === '0') {
-    let parent = element.parentElement
-    while (parent && parent.tagName !== 'svg') {
-      const transform = parent.getAttribute('transform')
-      if (transform) {
-        const translateMatch = transform.match(/translate\(([^,\)]+),?\s*([^,\)]+)?\)/)
-        if (translateMatch) {
-          x = translateMatch[1] || '0'
-          y = translateMatch[2] || '0'
-          break
-        }
-      }
-      parent = parent.parentElement
-    }
-  }
-  
-  text.setAttribute('x', x)
-  text.setAttribute('y', y)
-  
-  // Copy other attributes
-  copyAttributes(element, text, ['transform', 'text-anchor', 'dominant-baseline'])
-  
-  // Force black fill and visible styling
-  text.setAttribute('fill', '#000000')
-  text.setAttribute('font-family', 'Arial, sans-serif')
-  text.setAttribute('font-size', element.getAttribute('font-size') || '14')
-  text.setAttribute('opacity', '1')
-  
-  // Extract text content more aggressively
-  let textContent = ''
-  let hasChildren = false
-  
-  // Process all children recursively
-  const processNode = (node: Node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const content = node.textContent?.trim()
-      if (content) {
-        textContent += content
-      }
-    } else if (node.nodeType === Node.ELEMENT_NODE) {
-      const elem = node as Element
-      if (elem.tagName === 'tspan') {
-        const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
-        copyAttributes(elem, tspan, ['x', 'y', 'dx', 'dy'])
-        tspan.setAttribute('fill', '#000000')
-        
-        // Process tspan content recursively
-        elem.childNodes.forEach(processNode)
-        const tspanText = elem.textContent?.trim() || ''
-        if (tspanText) {
-          tspan.textContent = tspanText
-          text.appendChild(tspan)
-          textContent += tspanText
-          hasChildren = true
-        }
-      } else {
-        // Process other elements recursively
-        elem.childNodes.forEach(processNode)
-      }
-    }
-  }
-  
-  element.childNodes.forEach(processNode)
-  
-  // If no content from children, try direct textContent
-  if (!textContent && element.textContent) {
-    textContent = element.textContent.trim()
-  }
-  
-  // Set text content if we found any
-  if (textContent) {
-    const posX = parseFloat(x)
-    const posY = parseFloat(y)
-    
-    // Check for duplicates using position-aware logic
-    if (isTextDuplicate(textContent, posX, posY, processedTexts)) {
-      console.log(`❌ Skipped duplicate text element: "${textContent}"`)
-      return null
-    }
-    
-    // Only set textContent if we don't have tspan children
-    if (!hasChildren) {
-      text.textContent = textContent
-    }
-    
-    addProcessedText(textContent, posX, posY, processedTexts)
-    console.log(`✅ Created text element: "${textContent}" at (${x}, ${y})`)
-    return text
-  }
-  
-  console.log('❌ Skipped text element - no content found:', element)
-  return null
-}
 
 function createCircle(element: Element): SVGCircleElement {
   const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')

@@ -153,29 +153,40 @@ function extractPosition(element: Element): { x: number, y: number } {
   - Smaller font size (12px) and width (100px) for edge labels
 - **Text Normalization**: Removes HTML tags, normalizes whitespace for accurate duplicate detection
 
-**Position-Aware Duplicate Detection**:
-- **Problem**: Over-aggressive deduplication causing text to disappear or appear inconsistently
-- **Solution**: Position-based duplicate tracking using `Map<string, {x, y, count}>` instead of simple `Set<string>`
-- **Key Features**:
-  - Same text allowed if positioned > 30px apart (configurable `MIN_DISTANCE`)
-  - Tracks text position and occurrence count for debugging
-  - Separate deduplication logic: `isTextDuplicate()` and `addProcessedText()` functions
-  - Less aggressive text normalization (preserves case and special characters)
-- **Benefits**: Resolves erratic display behavior while maintaining genuine duplicate prevention
+**Structured Text Processing Based on Mermaid's Architecture**:
+- **Problem**: Position-based duplicate detection was unreliable and error-prone
+- **Solution**: Structured processing based on Mermaid's source code analysis and class hierarchy
+- **Key Insights from Mermaid Source**:
+  - `createText()` function uses `htmlLabels` config to choose between foreignObject (HTML) vs SVG text
+  - Node labels: `span.nodeLabel` inside foreignObject or text elements in `g.node` groups
+  - Edge labels: `span.edgeLabel` inside foreignObject within `g.edgeLabel > g.label` hierarchy
+  - Class-based identification prevents guesswork about element relationships
+- **Implementation**:
+  - `processTextElementsStructured()`: Main orchestrator with 3-phase processing
+  - Phase 1: Process all `g.node` groups, priority to foreignObject→text fallback
+  - Phase 2: Process all `g.edgeLabel` groups with nested `g.label` structure awareness  
+  - Phase 3: Handle orphaned text elements not belonging to specific groups
+  - `createTextFromForeignObject()`: Extracts text from HTML labels with proper positioning
+  - `createTextFromSvgText()`: Processes existing SVG text elements
+- **Benefits**:
+  - Eliminates duplicate text issues by understanding Mermaid's generation logic
+  - Stable, predictable processing based on DOM structure rather than spatial relationships
+  - Respects Mermaid's design patterns for different text types (node vs edge labels)
+  - Each group processes exactly one text element, preventing multiplicity
 
-**Text Deduplication Strategy**:
-- Use `Set<string>` to track processed text content
-- Process node groups first, then other elements
-- Prevents duplicate text rendering that occurs with naive extraction
+**Legacy Approaches (Replaced)**:
+- ❌ Position-based duplicate detection (unreliable, distance calculations error-prone)
+- ❌ Manual text extraction from foreignObject elements (missed Mermaid's structure)
+- ❌ Complex nested processing with Set<string> tracking (caused inconsistent behavior)
+- ❌ Spatial proximity algorithms for duplicate detection (position-dependent and fragile)
 
-**Critical Function Signature Fix**:
-- `processElement(source, target, processedTexts)` - Must pass processedTexts to all recursive calls
-- Forgetting this parameter causes text extraction to break
-
-**SVG Rendering Order Issue**:
-- **Problem**: Text renders behind shapes when shapes are processed after text
-- **Solution**: Process visual elements (rect, path, circle) first, then text elements last
-- **Implementation**: `processElement()` first, then `createTextFromNodeGroup()` ensures text appears on top
+**Current Implementation Status**:
+- ✅ Fully structured processing based on Mermaid's DOM hierarchy
+- ✅ Class-based element identification (`nodeLabel`, `edgeLabel`, `g.node`, `g.edgeLabel`)
+- ✅ Predictable, single-text-per-group processing
+- ✅ Automatic text wrapping with shape-size awareness
+- ✅ Robust handling of both HTML labels (foreignObject) and SVG labels (text elements)
+- ✅ Proper Z-order: shapes first, then text on top
 
 ### Dependencies Note
 
