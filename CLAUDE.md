@@ -217,6 +217,7 @@ function extractPosition(element: Element): { x: number, y: number } {
   - Even indices shift left, odd indices shift right from center
   - Configurable via `autoAdjustEdgeLabels` option (default: true)
 - **Implementation**: Processes after text extraction, before rendering final SVG
+- **Subgraph Support**: Fixed to handle edge labels inside subgraphs - adjusts ALL edge labels that share the same X coordinate, not just those close together vertically
 
 **Current Implementation Status**:
 - ✅ Fully structured processing based on Mermaid's DOM hierarchy

@@ -1,7 +1,7 @@
 import {
-  ConversionOptions,
-  Logger,
-  TextElementInfo,
+  type ConversionOptions,
+  type Logger,
+  type TextElementInfo,
   silentLogger,
 } from '../types/svg.types'
 import {

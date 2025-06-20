@@ -6,6 +6,7 @@ import { debugMermaidSvg } from './debugMermaid'
 // import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
 import { analyzeSubgraphStructure } from './utils/debug-subgraph'
 import { debugSvgStructure } from './utils/debug-svg-structure'
+import { debugEdgeLabelPositions } from './utils/debug-edge-label-positions'
 
 // Sample templates
 const templates = {
@@ -250,6 +251,11 @@ function App() {
         console.log('=== RAW MERMAID OUTPUT ===')
         debugMermaidSvg(mermaidSvg)
         
+        // Debug edge label positions
+        if (mermaidExample === 'subgraph') {
+          debugEdgeLabelPositions(mermaidSvg)
+        }
+        
         switch (mermaidMode) {
           case 'raw':
             // Use raw Mermaid output
@@ -329,7 +335,7 @@ function App() {
     } catch (err) {
       setError((err as Error).message)
     }
-  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, mermaidMode])
+  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, mermaidMode, mermaidExample])
 
   useEffect(() => {
     if (fontData || selectedTemplate === 'mermaid') {

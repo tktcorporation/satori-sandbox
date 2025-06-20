@@ -10,7 +10,7 @@ import {
 import { MermaidElementProcessor } from './mermaid-element-processor'
 import { TextProcessor } from './text-processor'
 import { EdgeLabelLayoutAdjuster } from '../utils/edge-label-layout-adjuster'
-import { type TextElementInfo } from '../types/svg.types'
+import type { TextElementInfo } from '../types/svg.types'
 
 /**
  * Main converter class for Mermaid to Figma-compatible SVG

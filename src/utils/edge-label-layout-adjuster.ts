@@ -39,24 +39,8 @@ export class EdgeLabelLayoutAdjuster {
       // Sort by Y coordinate
       const sortedGroup = [...group].sort((a, b) => a.position.y - b.position.y)
       
-      // Calculate minimum spacing needed
-      const minSpacing = 30 // Minimum vertical spacing between labels
-      
-      // Check if labels are too close
-      let needsAdjustment = false
-      for (let i = 1; i < sortedGroup.length; i++) {
-        const prevY = sortedGroup[i - 1].position.y
-        const currY = sortedGroup[i].position.y
-        if (currY - prevY < minSpacing) {
-          needsAdjustment = true
-          break
-        }
-      }
-      
-      if (!needsAdjustment) {
-        adjustedEdgeLabels.push(...sortedGroup)
-        continue
-      }
+      // Always adjust if there are multiple labels at the same X coordinate
+      // This is the main issue in TD layouts where dagre assigns the same X to all edge labels
       
       // Distribute labels horizontally in a staggered pattern
       const xOffset = 40 // Horizontal offset for staggering
