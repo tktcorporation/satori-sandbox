@@ -213,7 +213,7 @@ const templates = {
 type TemplateKey = keyof typeof templates | 'custom' | 'mermaid'
 
 function App() {
-  const [selectedTemplate, setSelectedTemplate] = useState<TemplateKey>('hello')
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateKey>('mermaid')
   const [svg, setSvg] = useState('')
   const [error, setError] = useState('')
   const [customText, setCustomText] = useState('Hello Satori!')
@@ -277,7 +277,10 @@ function App() {
             
           case 'figma':
             // Ultimate Figma compatibility mode
+            console.log('=== FIGMA MODE PROCESSING ===')
             const figmaSvg = await convertMermaidToFigmaCompatibleSvg(mermaidCode)
+            console.log('=== FIGMA MODE RESULT ===')
+            debugMermaidSvg(figmaSvg)
             setSvg(figmaSvg)
             break
         }
