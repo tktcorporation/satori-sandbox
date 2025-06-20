@@ -467,7 +467,7 @@ function App() {
                     checked={mermaidMode === 'hybrid'}
                     onChange={(e) => setMermaidMode(e.target.value as any)}
                   />
-                  Hybrid (Satori) *
+                  Hybrid (Satori)
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                   <input
