@@ -4,6 +4,8 @@ import { initializeMermaid, renderMermaidToSvg, mermaidExamples } from './mermai
 import { downloadSvg } from './mermaidSatoriConverter.tsx'
 import { debugMermaidSvg } from './debugMermaid'
 import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
+import { analyzeSubgraphStructure } from './utils/debug-subgraph'
+import { debugSvgStructure } from './utils/debug-svg-structure'
 
 // Sample templates
 const templates = {
@@ -218,7 +220,7 @@ function App() {
   const [bgColor, setBgColor] = useState('#f0f0f0')
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
   const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
-  const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
+  const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples | 'subgraph'>('flowchart')
   const [mermaidMode, setMermaidMode] = useState<'figma' | 'raw'>('figma')
 
   // Load font on component mount
@@ -252,15 +254,29 @@ function App() {
           case 'raw':
             // Use raw Mermaid output
             setSvg(mermaidSvg)
+            // Debug the raw SVG structure
+            const tempDiv = document.createElement('div')
+            tempDiv.innerHTML = mermaidSvg
+            const svgElement = tempDiv.querySelector('svg')
+            if (svgElement) {
+              debugSvgStructure(svgElement)
+            }
             break
           
           case 'figma':
             // Ultimate Figma compatibility mode
             console.log('=== FIGMA MODE PROCESSING ===')
-            const figmaSvg = await convertMermaidToFigmaCompatibleSvg(mermaidCode)
-            console.log('=== FIGMA MODE RESULT ===')
-            debugMermaidSvg(figmaSvg)
-            setSvg(figmaSvg)
+            // Use debug mode for development
+            const { convertMermaidToFigmaSvg } = await import('./converters/mermaid-to-figma-converter')
+            const result = await convertMermaidToFigmaSvg(mermaidCode, { debug: true })
+            if (result.success) {
+              console.log('=== FIGMA MODE RESULT ===')
+              debugMermaidSvg(result.svg)
+              setSvg(result.svg)
+            } else {
+              console.error('Conversion failed:', result.error)
+              setError(result.error.message)
+            }
             break
         }
         return
@@ -395,9 +411,27 @@ function App() {
                 id="mermaidExample"
                 value={mermaidExample}
                 onChange={(e) => {
-                  const newExample = e.target.value as keyof typeof mermaidExamples
+                  const newExample = e.target.value as keyof typeof mermaidExamples | 'subgraph'
                   setMermaidExample(newExample)
-                  setMermaidCode(mermaidExamples[newExample])
+                  if (newExample === 'subgraph') {
+                    setMermaidCode(`graph LR
+    A[外部ノード1] -->|外部リンク1| B[外部ノード2]
+    
+    subgraph サブグラフ1
+      C[内部ノード1] -->|内部リンク1| D[内部ノード2]
+      D -->|内部リンク2| E[内部ノード3]
+    end
+    
+    subgraph サブグラフ2
+      F[内部ノード4] -->|内部リンク3| G[内部ノード5]
+    end
+    
+    B -->|クロスリンク| C
+    E -->|外部への接続| F
+    G -->|最終リンク| H[外部ノード3]`)
+                  } else {
+                    setMermaidCode(mermaidExamples[newExample])
+                  }
                 }}
                 style={{
                   padding: '5px 10px',
@@ -412,6 +446,7 @@ function App() {
                 <option value="gantt">Gantt Chart</option>
                 <option value="pie">Pie Chart</option>
                 <option value="classDiagram">Class Diagram</option>
+                <option value="subgraph">Subgraph Test</option>
               </select>
             </div>
             <div style={{ marginBottom: 10 }}>
@@ -460,6 +495,27 @@ function App() {
                   Raw (Debug)
                 </label>
               </div>
+            </div>
+            <div style={{ marginBottom: 10 }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  console.log('=== Running Subgraph Analysis ===')
+                  const result = await analyzeSubgraphStructure()
+                  console.log('Analysis result:', result)
+                }}
+                style={{
+                  padding: '8px 16px',
+                  fontSize: 14,
+                  backgroundColor: '#333',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 4,
+                  cursor: 'pointer',
+                }}
+              >
+                Debug Subgraph Structure
+              </button>
             </div>
           </>
         )}
