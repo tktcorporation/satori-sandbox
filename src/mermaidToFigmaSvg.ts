@@ -440,15 +440,18 @@ function createTextFromForeignObject(fo: Element, content: string, fontSize: str
         // Get the edgeLabel group's transform (this is the final position)
         const edgeLabelTransform = safeExtractTransform(edgeLabelGroup)
         
-        // The foreignObject position is relative to g.label, which has a centering transform
-        // So we just need the edgeLabel position + foreignObject center
-        centerX = edgeLabelTransform.translateX + pos.x + dims.width / 2
-        centerY = edgeLabelTransform.translateY + pos.y + dims.height / 2
+        // IMPORTANT: The g.label has transform: translate(-width/2, -height/2)
+        // This means the foreignObject's position is already relative to the center
+        // So we should NOT add width/2 and height/2 again
+        // The edgeLabel transform gives us the exact center position
+        centerX = edgeLabelTransform.translateX
+        centerY = edgeLabelTransform.translateY
         
         console.log(`    Edge label calculation:`)
         console.log(`      - edgeLabel transform: (${edgeLabelTransform.translateX}, ${edgeLabelTransform.translateY})`)
         console.log(`      - foreignObject pos: (${pos.x}, ${pos.y})`)
         console.log(`      - foreignObject dims: (${dims.width}, ${dims.height})`)
+        console.log(`      - g.label has centering transform, so using edgeLabel position directly`)
         console.log(`      - Final center: (${centerX}, ${centerY})`)
       } else {
         // Fallback to accumulated position
@@ -486,16 +489,17 @@ function createTextFromSvgText(textEl: Element, content: string, isNode: boolean
       if (edgeLabelGroup) {
         // Get the edgeLabel group's transform (this is the final position)
         const edgeLabelTransform = safeExtractTransform(edgeLabelGroup)
-        const textPos = safeExtractPosition(textEl)
         
-        // The text position is relative to g.label, which has a centering transform
-        // So we just need the edgeLabel position + text position
-        x = edgeLabelTransform.translateX + textPos.x
-        y = edgeLabelTransform.translateY + textPos.y
+        // IMPORTANT: Similar to foreignObject case, the g.label has centering transform
+        // The edgeLabel transform already gives us the center position
+        // Text elements inside g.label might have their own positions, but those are relative to the center
+        x = edgeLabelTransform.translateX
+        y = edgeLabelTransform.translateY
         
         console.log(`    Edge text label calculation:`)
         console.log(`      - edgeLabel transform: (${edgeLabelTransform.translateX}, ${edgeLabelTransform.translateY})`)
-        console.log(`      - text pos: (${textPos.x}, ${textPos.y})`)
+        console.log(`      - text element pos: (${safeExtractPosition(textEl).x}, ${safeExtractPosition(textEl).y})`)
+        console.log(`      - Using edgeLabel position directly due to g.label centering`)
         console.log(`      - Final position: (${x}, ${y})`)
       } else {
         // Fallback to accumulated position
