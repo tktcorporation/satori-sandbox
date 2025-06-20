@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import satori from 'satori'
 import { initializeMermaid, renderMermaidToSvg, mermaidExamples } from './mermaidToSvg'
-import { convertMermaidToSatoriSvg, downloadSvg } from './mermaidSatoriConverter.tsx'
+import { downloadSvg } from './mermaidSatoriConverter.tsx'
 import { convertMermaidToDirectSvg, enhancedCleanupSvgForFigma } from './mermaidDirectSvg'
+import { simpleMermaidTextFix } from './simpleMermaidFix'
+import { debugMermaidSvg } from './debugMermaid'
+import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
 
 // Sample templates
 const templates = {
@@ -218,7 +221,7 @@ function App() {
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
   const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
   const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
-  const [useDirectMermaid, setUseDirectMermaid] = useState(false)
+  const [mermaidMode, setMermaidMode] = useState<'enhanced' | 'simple' | 'raw' | 'figma'>('figma')
 
   // Load font on component mount
   useEffect(() => {
@@ -228,13 +231,7 @@ function App() {
       .catch((err) => console.error('Failed to load font:', err))
     
     // Initialize Mermaid with better text visibility
-    initializeMermaid({ 
-      theme: 'default',
-      themeVariables: {
-        primaryTextColor: '#000000',
-        fontSize: '16px',
-      }
-    })
+    initializeMermaid()
   }, [])
 
   const generateSVG = useCallback(async () => {
@@ -247,19 +244,42 @@ function App() {
       setError('')
 
       if (selectedTemplate === 'mermaid') {
-        if (useDirectMermaid) {
-          // Use raw Mermaid output
-          const mermaidSvg = await renderMermaidToSvg(mermaidCode, `mermaid-${Date.now()}`)
-          setSvg(mermaidSvg)
-        } else {
-          // Generate Mermaid SVG with better compatibility
-          const directSvg = await convertMermaidToDirectSvg(mermaidCode, {
-            width: 800,
-            height: 600,
-            backgroundColor: '#ffffff',
-          })
-          const cleanedSvg = enhancedCleanupSvgForFigma(directSvg)
-          setSvg(cleanedSvg)
+        const mermaidSvg = await renderMermaidToSvg(mermaidCode, `mermaid-${Date.now()}`)
+        
+        // Debug the raw SVG
+        console.log('=== RAW MERMAID OUTPUT ===')
+        debugMermaidSvg(mermaidSvg)
+        
+        switch (mermaidMode) {
+          case 'raw':
+            // Use raw Mermaid output
+            setSvg(mermaidSvg)
+            break
+          
+          case 'simple':
+            // Use simple text fix
+            const simplySvg = simpleMermaidTextFix(mermaidSvg)
+            console.log('=== AFTER SIMPLE FIX ===')
+            debugMermaidSvg(simplySvg)
+            setSvg(simplySvg)
+            break
+          
+          case 'enhanced':
+            // Generate Mermaid SVG with full enhancement
+            const directSvg = await convertMermaidToDirectSvg(mermaidCode, {
+              width: 800,
+              height: 600,
+              backgroundColor: '#ffffff',
+            })
+            const cleanedSvg = enhancedCleanupSvgForFigma(directSvg)
+            setSvg(cleanedSvg)
+            break
+            
+          case 'figma':
+            // Ultimate Figma compatibility mode
+            const figmaSvg = await convertMermaidToFigmaCompatibleSvg(mermaidCode)
+            setSvg(figmaSvg)
+            break
         }
         return
       }
@@ -311,7 +331,7 @@ function App() {
     } catch (err) {
       setError((err as Error).message)
     }
-  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, useDirectMermaid])
+  }, [selectedTemplate, customText, bgColor, fontData, mermaidCode, mermaidMode])
 
   useEffect(() => {
     if (fontData || selectedTemplate === 'mermaid') {
@@ -433,14 +453,51 @@ function App() {
               />
             </div>
             <div style={{ marginBottom: 10 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <input
-                  type="checkbox"
-                  checked={useDirectMermaid}
-                  onChange={(e) => setUseDirectMermaid(e.target.checked)}
-                />
-                Use raw Mermaid output (for debugging)
+              <label style={{ marginBottom: 5, display: 'block' }}>
+                Processing Mode:
               </label>
+              <div style={{ display: 'flex', gap: 20 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <input
+                    type="radio"
+                    name="mermaidMode"
+                    value="figma"
+                    checked={mermaidMode === 'figma'}
+                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                  />
+                  Figma (推奨)
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <input
+                    type="radio"
+                    name="mermaidMode"
+                    value="enhanced"
+                    checked={mermaidMode === 'enhanced'}
+                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                  />
+                  Enhanced
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <input
+                    type="radio"
+                    name="mermaidMode"
+                    value="simple"
+                    checked={mermaidMode === 'simple'}
+                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                  />
+                  Simple
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <input
+                    type="radio"
+                    name="mermaidMode"
+                    value="raw"
+                    checked={mermaidMode === 'raw'}
+                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                  />
+                  Raw (Debug)
+                </label>
+              </div>
             </div>
           </>
         )}

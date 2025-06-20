@@ -111,25 +111,60 @@ const parseStyleString = (styleStr: string): Record<string, string> => {
 
 // Helper function to apply CSS rules as inline styles
 const applyInlineStyles = (svg: SVGElement, cssText: string) => {
-  // Simple CSS parser for basic rules
+  // Enhanced CSS parser that handles multiple selectors and important flags
   const rules = cssText.match(/[^{]+\{[^}]+\}/g) || []
   
   rules.forEach(rule => {
     const match = rule.match(/^([^{]+)\{([^}]+)\}$/)
     if (!match) return
 
-    const selector = match[1].trim()
+    const selectors = match[1].split(',').map(s => s.trim())
     const styles = match[2].trim()
     
-    try {
-      const elements = svg.querySelectorAll(selector)
-      elements.forEach(element => {
-        const currentStyle = element.getAttribute('style') || ''
-        element.setAttribute('style', `${currentStyle}; ${styles}`)
-      })
-    } catch (_e) {
-      // Skip invalid selectors
-    }
+    // Parse individual style properties
+    const styleProps: Record<string, string> = {}
+    styles.split(';').forEach(style => {
+      const [prop, value] = style.split(':').map(s => s.trim())
+      if (prop && value) {
+        // Handle !important
+        const cleanValue = value.replace(/!important/g, '').trim()
+        styleProps[prop] = cleanValue
+      }
+    })
+    
+    selectors.forEach(selector => {
+      try {
+        const elements = svg.querySelectorAll(selector)
+        elements.forEach(element => {
+          // Apply each style property individually
+          Object.entries(styleProps).forEach(([prop, value]) => {
+            if (prop === 'fill' && element.tagName === 'text') {
+              element.setAttribute('fill', value)
+            } else if (prop === 'color' && element.tagName === 'text') {
+              // Convert color to fill for SVG text
+              element.setAttribute('fill', value)
+            } else if (prop === 'font-family') {
+              element.setAttribute('font-family', value)
+            } else if (prop === 'font-size') {
+              element.setAttribute('font-size', value)
+            } else if (prop === 'font-weight') {
+              element.setAttribute('font-weight', value)
+            } else {
+              // Apply as inline style
+              const currentStyle = element.getAttribute('style') || ''
+              const styleObj = parseStyleString(currentStyle)
+              styleObj[prop] = value
+              const newStyle = Object.entries(styleObj)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join('; ')
+              element.setAttribute('style', newStyle)
+            }
+          })
+        })
+      } catch (_e) {
+        // Skip invalid selectors
+      }
+    })
   })
 }
 
@@ -230,30 +265,83 @@ export const enhancedCleanupSvgForFigma = (svgString: string): string => {
   // Remove all clipPath and mask elements that might hide content
   svg.querySelectorAll('clipPath, mask').forEach(element => element.remove())
   
-  // Remove foreignObject elements (not supported in many contexts)
-  svg.querySelectorAll('foreignObject').forEach(element => element.remove())
+  // Handle foreignObject elements - extract text content before removing
+  svg.querySelectorAll('foreignObject').forEach(foreignObj => {
+    // Try to extract text content from foreignObject
+    const divs = foreignObj.querySelectorAll('div')
+    let textContent = ''
+    let x = foreignObj.getAttribute('x') || '0'
+    let y = foreignObj.getAttribute('y') || '0'
+    let width = foreignObj.getAttribute('width') || '100'
+    let height = foreignObj.getAttribute('height') || '50'
+    
+    divs.forEach(div => {
+      const text = div.textContent?.trim()
+      if (text) {
+        textContent = text
+      }
+    })
+    
+    if (textContent && foreignObj.parentElement) {
+      // Create a replacement text element
+      const textElement = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+      textElement.setAttribute('x', x)
+      textElement.setAttribute('y', (parseFloat(y) + parseFloat(height) / 2).toString())
+      textElement.setAttribute('text-anchor', 'middle')
+      textElement.setAttribute('dominant-baseline', 'middle')
+      textElement.setAttribute('fill', '#000000')
+      textElement.setAttribute('font-family', 'Arial, sans-serif')
+      textElement.setAttribute('font-size', '14')
+      textElement.textContent = textContent
+      
+      // Adjust x position to center
+      textElement.setAttribute('x', (parseFloat(x) + parseFloat(width) / 2).toString())
+      
+      // Insert the text element before removing foreignObject
+      foreignObj.parentElement.insertBefore(textElement, foreignObj)
+    }
+    
+    // Now remove the foreignObject
+    foreignObj.remove()
+  })
+  
+  // Debug: Log what we find
+  console.log('=== Mermaid SVG Debug ===')
+  console.log('ForeignObjects found:', svg.querySelectorAll('foreignObject').length)
+  console.log('Text elements found:', svg.querySelectorAll('text').length)
+  console.log('Tspan elements found:', svg.querySelectorAll('tspan').length)
   
   // Force all white or transparent text to be black
   svg.querySelectorAll('text, tspan').forEach(text => {
     const fill = text.getAttribute('fill')
-    if (fill === '#ffffff' || fill === 'white' || fill === 'transparent' || fill === 'rgba(255,255,255,1)') {
-      text.setAttribute('fill', '#000000')
+    const textContent = text.textContent?.trim()
+    
+    if (textContent) {
+      console.log(`Text: "${textContent}", Fill: ${fill}, Tag: ${text.tagName}`)
     }
     
-    // Log text content for debugging
-    const textContent = text.textContent?.trim()
-    if (textContent) {
-      console.log('Text element found:', textContent, 'Fill:', text.getAttribute('fill'))
+    if (fill === '#ffffff' || fill === 'white' || fill === 'transparent' || fill === 'rgba(255,255,255,1)') {
+      text.setAttribute('fill', '#000000')
     }
   })
   
   // Also check g elements that might contain text
-  svg.querySelectorAll('g.node, g.label, g.edgeLabel').forEach(g => {
+  svg.querySelectorAll('g.node, g.label, g.edgeLabel, g.nodeLabel, g.cluster-label').forEach(g => {
     g.querySelectorAll('text, tspan').forEach(text => {
       if (!text.getAttribute('fill') || text.getAttribute('fill') === 'none') {
         text.setAttribute('fill', '#000000')
       }
     })
+  })
+  
+  // Ensure rect elements in nodes have proper fill
+  svg.querySelectorAll('g.node rect').forEach(rect => {
+    if (!rect.getAttribute('fill') || rect.getAttribute('fill') === 'none') {
+      rect.setAttribute('fill', '#ECECFF')
+    }
+    if (!rect.getAttribute('stroke')) {
+      rect.setAttribute('stroke', '#000000')
+    }
   })
 
   // Ensure all paths have explicit fill/stroke

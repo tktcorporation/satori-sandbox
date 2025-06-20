@@ -12,8 +12,9 @@ export interface MermaidConfig {
 
 export const initializeMermaid = (config?: MermaidConfig) => {
   mermaid.initialize({
-    theme: config?.theme || 'neutral',
+    theme: config?.theme || 'base',
     themeVariables: config?.themeVariables || {
+      // Base theme colors
       primaryTextColor: '#000000',
       primaryColor: '#ECECFF',
       primaryBorderColor: '#000000',
@@ -24,19 +25,59 @@ export const initializeMermaid = (config?: MermaidConfig) => {
       tertiaryColor: '#fff',
       fontSize: '16px',
       fontFamily: 'Arial, sans-serif',
+      
+      // Node specific colors
       nodeTextColor: '#000000',
       defaultLinkColor: '#000000',
       titleColor: '#000000',
+      labelTextColor: '#000000',
+      
+      // Background colors
       edgeLabelBackground: '#ffffff',
       clusterBkg: '#ffffde',
       clusterBorder: '#000000',
       personBorder: '#000000',
       personBkg: '#ECECFF',
+      
+      // Additional text colors for different diagram types
+      actorTextColor: '#000000',
+      actorLineColor: '#000000',
+      signalTextColor: '#000000',
+      labelBoxBkgColor: '#ECECFF',
+      labelBoxBorderColor: '#000000',
+      loopTextColor: '#000000',
+      noteBorderColor: '#000000',
+      noteTextColor: '#000000',
+      activationBorderColor: '#000000',
+      sequenceNumberColor: '#000000',
     },
     startOnLoad: config?.startOnLoad ?? false,
+    // Disable HTML labels for diagram types that support it
     flowchart: {
-      htmlLabels: false, // Use SVG labels for better compatibility
+      htmlLabels: false,
       curve: (config?.flowchart?.curve || 'basis') as any,
+      useMaxWidth: false,
+    },
+    sequence: {
+      useMaxWidth: false,
+    },
+    gantt: {
+      useMaxWidth: false,
+    },
+    journey: {
+      useMaxWidth: false,
+    },
+    class: {
+      htmlLabels: false,
+      useMaxWidth: false,
+    },
+    state: {
+      useMaxWidth: false,
+    },
+    er: {
+      useMaxWidth: false,
+    },
+    pie: {
       useMaxWidth: false,
     },
     securityLevel: 'loose',
