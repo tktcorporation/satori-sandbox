@@ -217,6 +217,29 @@ function extractPosition(element: Element): { x: number, y: number } {
 - ✅ Proper Z-order: shapes first, then text on top
 - ✅ Type-safe attribute parsing and validation with Zod
 - ✅ Graceful error handling for malformed SVG structures
+- ✅ Alternative Satori-based text positioning for improved accuracy
+
+**Satori Integration for Text Positioning (Placeholder)**:
+- **Problem**: Edge labels still appearing slightly above correct position despite structural fixes
+- **Current Status**: Hybrid mode currently returns the Figma-compatible SVG as a placeholder
+- **Implementation**: `mermaidToSatoriElements.tsx` with `convertMermaidWithSvgFallback` function
+- **Why Placeholder**: 
+  - Satori cannot render SVG paths (needed for edges/arrows)
+  - Cannot use `dangerouslySetInnerHTML` to embed background SVG
+  - Rendering shapes as divs loses important SVG features
+- **Potential Future Approach**:
+  1. Generate Figma-compatible SVG for shapes and edges
+  2. Extract and remove all text elements
+  3. Use Satori to render text with perfect positioning
+  4. Manually combine SVG shapes with Satori text overlay
+  5. Would require post-processing to merge two separate SVGs
+- **Satori Constraints Discovered**:
+  - Cannot use `dangerouslySetInnerHTML` - must render elements directly
+  - Requires explicit `display: 'flex'` on ALL containers (even with absolutely positioned children)
+  - Cannot use React.Fragment - must render elements directly
+  - All styles must be inline objects, no className support
+  - Very strict about display property - any div with children must have `display: 'flex'`
+  - No direct SVG path support - can only render basic shapes as divs
 
 ### Dependencies Note
 

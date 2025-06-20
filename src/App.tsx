@@ -6,6 +6,7 @@ import { convertMermaidToDirectSvg, enhancedCleanupSvgForFigma } from './mermaid
 import { simpleMermaidTextFix } from './simpleMermaidFix'
 import { debugMermaidSvg } from './debugMermaid'
 import { convertMermaidToFigmaCompatibleSvg } from './mermaidToFigmaSvg'
+import { convertMermaidWithSvgFallback } from './mermaidToSatoriElements'
 
 // Sample templates
 const templates = {
@@ -221,7 +222,7 @@ function App() {
   const [fontData, setFontData] = useState<ArrayBuffer | null>(null)
   const [mermaidCode, setMermaidCode] = useState(mermaidExamples.flowchart)
   const [mermaidExample, setMermaidExample] = useState<keyof typeof mermaidExamples>('flowchart')
-  const [mermaidMode, setMermaidMode] = useState<'enhanced' | 'simple' | 'raw' | 'figma'>('figma')
+  const [mermaidMode, setMermaidMode] = useState<'enhanced' | 'simple' | 'raw' | 'figma' | 'hybrid'>('figma')
 
   // Load font on component mount
   useEffect(() => {
@@ -282,6 +283,15 @@ function App() {
             console.log('=== FIGMA MODE RESULT ===')
             debugMermaidSvg(figmaSvg)
             setSvg(figmaSvg)
+            break
+            
+          case 'hybrid':
+            // Hybrid mode using Satori for text positioning
+            console.log('=== HYBRID SATORI MODE PROCESSING ===')
+            const hybridSvg = await convertMermaidWithSvgFallback(mermaidCode, fontData || undefined)
+            console.log('=== HYBRID SATORI MODE RESULT ===')
+            debugMermaidSvg(hybridSvg)
+            setSvg(hybridSvg)
             break
         }
         return
@@ -469,6 +479,16 @@ function App() {
                     onChange={(e) => setMermaidMode(e.target.value as any)}
                   />
                   Figma (推奨)
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <input
+                    type="radio"
+                    name="mermaidMode"
+                    value="hybrid"
+                    checked={mermaidMode === 'hybrid'}
+                    onChange={(e) => setMermaidMode(e.target.value as any)}
+                  />
+                  Hybrid (Satori) *
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                   <input

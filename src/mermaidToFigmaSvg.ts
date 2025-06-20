@@ -5,11 +5,6 @@ import { z } from 'zod'
 import { renderMermaidToSvg } from './mermaidToSvg'
 
 // Define schemas for SVG element attributes
-const NumericAttributeSchema = z.string().transform((val) => {
-  const num = parseFloat(val)
-  return isNaN(num) ? 0 : num
-})
-
 const OptionalNumericAttributeSchema = z
   .string()
   .nullable()
@@ -67,24 +62,7 @@ const NodeGroupSchema = z.object({
   class: z.string().nullable(),
 })
 
-// Schema for foreignObject span content
-const ForeignObjectSpanSchema = z.object({
-  element: z.instanceof(Element),
-  content: TextContentSchema,
-  isNodeLabel: z.boolean(),
-  isEdgeLabel: z.boolean(),
-})
-
 // Safe attribute getter with validation
-function safeGetNumericAttribute(element: Element, attribute: string, defaultValue: number = 0): number {
-  try {
-    const value = element.getAttribute(attribute)
-    return OptionalNumericAttributeSchema.parse(value)
-  } catch {
-    console.warn(`Failed to parse ${attribute} attribute, using default: ${defaultValue}`)
-    return defaultValue
-  }
-}
 
 // Safe position extraction with validation
 function safeExtractPosition(element: Element): { x: number; y: number } {

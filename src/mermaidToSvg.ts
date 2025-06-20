@@ -201,7 +201,8 @@ export const mermaidExamples = {
     A[Start] --> B{Is it working?}
     B -->|Yes| C[Great!]
     B -->|No| D[Debug]
-    D --> A`,
+    D --> A
+    E[Proto1] -->|ライン上のテキスト| F[LaprasApi1]`,
   
   sequence: `sequenceDiagram
     participant Alice
